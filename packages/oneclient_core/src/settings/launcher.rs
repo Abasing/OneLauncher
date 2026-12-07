@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
@@ -47,6 +47,21 @@ pub struct ViewState {
     pub sort: Option<String>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub filters: BTreeMap<String, String>,
+}
+
+/// A key with the modifiers held for it, such as Cmd+[ or F8
+#[derive(Debug, Serialize, Deserialize, Clone, PartialEq, Eq, Default)]
+#[serde(default)]
+pub struct Keybind {
+    pub key: String,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub ctrl: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub meta: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub alt: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub shift: bool,
 }
 
 pub const CURRENT_SETTINGS_VERSION: u32 = 3;
@@ -108,6 +123,11 @@ pub struct LauncherSettings {
     pub nightly_bundles: bool,
     pub data_dir: Option<PathBuf>,
     pub previous_data_dir: Option<PathBuf>,
+    /// Keybinds changed from their default, by action
+    pub keybinds: BTreeMap<String, Keybind>,
+    pub keybind_hints: bool,
+    /// Keybinds turned off, by action, so they keep their keys for later
+    pub keybinds_off: BTreeSet<String>,
 }
 
 impl LauncherSettings {
@@ -187,6 +207,9 @@ impl Default for LauncherSettings {
             nightly_bundles: false,
             data_dir: None,
             previous_data_dir: None,
+            keybinds: BTreeMap::new(),
+            keybind_hints: true,
+            keybinds_off: BTreeSet::new(),
         }
     }
 }
