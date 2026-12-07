@@ -56,7 +56,7 @@ use crate::state::{
     AppChannel, AppState, AsyncStatus, FlaggedInstallPrompt, IncompatibleInstallPrompt,
     MissingModInstall, RelocationState,
 };
-use crate::install::{IncompatibleMode, update_dependencies_for_local};
+use crate::install::update_dependencies_for_local;
 use crate::{invalidate_java_queries, launcher};
 
 pub static COPIES_REQUEST: Mutex<Option<(i64, Vec<String>)>> = Mutex::new(None);
