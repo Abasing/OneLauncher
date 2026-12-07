@@ -128,7 +128,9 @@ impl Component for ClusterShell {
         let syncing = launch_syncing(&launcher, cluster.as_ref().is_none_or(|c| c.uses_bundles()));
         let shared_dir_taken = use_shared_dir_taken(cluster_id);
 
-        let show_game_log = game.is_active(cluster_id);
+        // Kept while the last run's lines are still buffered so a closed game
+        // (often a crash) does not take the way back to its log with it
+        let show_game_log = game.is_active(cluster_id) || !game.logs_for(cluster_id).is_empty();
         let show_datapacks = cluster
             .as_ref()
             .is_none_or(|c| crate::view::app::cluster::supports_datapacks(&c.mc_version));
