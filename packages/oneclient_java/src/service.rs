@@ -533,7 +533,12 @@ impl JavaService {
         native_ok: bool,
         search_system: bool,
     ) -> JavaResult<JavaRuntime> {
-        if runtime.major <= LEGACY_MACOS_MAX_MAJOR || !crate::platform::is_legacy_macos() {
+        // Polyfrost's Java 25 is built to run on the old systems, so it is
+        // exempt from the macOS 11 graphics-library warning.
+        if runtime.major <= LEGACY_MACOS_MAX_MAJOR
+            || runtime.vendor == JavaVendor::Polyfrost
+            || !crate::platform::is_legacy_macos()
+        {
             return Ok(runtime);
         }
 
