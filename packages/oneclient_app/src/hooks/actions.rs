@@ -799,7 +799,7 @@ impl Actions {
                     );
                     if report.servers_added == 1 {
                         body.push(' ');
-                        body.push_str(&t("oneclient.actions.migration_import.server"));
+                        body.push_str(t("oneclient.actions.migration_import.server"));
                     } else if report.servers_added > 1 {
                         body.push(' ');
                         body.push_str(&tf(
