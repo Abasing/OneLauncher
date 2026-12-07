@@ -1246,7 +1246,11 @@ mod tests {
         let skip: HashSet<String> = scan_mod_jars(&source)
             .await
             .into_iter()
-            .filter(|jar| jar.path.to_string_lossy().contains("bad"))
+            .filter(|jar| {
+                jar.path
+                    .file_name()
+                    .is_some_and(|name| name.to_string_lossy().contains("bad"))
+            })
             .map(|jar| jar.hash)
             .collect();
         assert_eq!(skip.len(), 2);
