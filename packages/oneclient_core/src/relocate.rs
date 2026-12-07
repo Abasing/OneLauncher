@@ -1339,7 +1339,7 @@ mod tests {
 
         assert_eq!(tree(&from), source, "the OneDrive folder is left as it was");
 
-        let landed: Vec<_> = tree(&to).into_iter().map(|(path, _)| path).collect();
+        let landed: Vec<_> = tree(&to).into_keys().collect();
         assert_eq!(
             landed,
             [
