@@ -1080,7 +1080,7 @@ mod tests {
             .into_iter()
             .map(|runtime| runtime.absolute_path)
             .collect();
-        assert_eq!(listed, [kept.clone()]);
+        assert_eq!(listed, vec![kept.clone()]);
         let recorded: Vec<String> = store
             .list()
             .await
