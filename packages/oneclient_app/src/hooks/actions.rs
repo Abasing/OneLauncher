@@ -44,7 +44,7 @@ use oneclient_events::{Answer, Level};
 use tokio::sync::mpsc;
 
 use crate::components::IconType;
-use crate::hooks::{GraphicsBackendQuery, PackageUpdatesQuery};
+use crate::hooks::{ClusterContentQuery, GraphicsBackendQuery, PackageUpdatesQuery};
 use crate::i18n::{t, tf};
 use crate::install::IncompatibleMode;
 use crate::launcher::off_ui;
@@ -109,6 +109,9 @@ fn plan_launch_updates(
     match mode {
         // The cache was already written skipping only affects what is shown
         PackageUpdateMode::Skip => LaunchUpdatePlan::Nothing,
+        PackageUpdateMode::Automatic if pending.iter().any(|update| update.retarget) => {
+            LaunchUpdatePlan::Prompt(pending)
+        }
         PackageUpdateMode::Automatic => LaunchUpdatePlan::Apply(pending),
         PackageUpdateMode::Prompt => LaunchUpdatePlan::Prompt(pending),
     }
@@ -1396,6 +1399,7 @@ impl Actions {
         })
         .await;
         QueriesStorage::<PackageUpdatesQuery>::invalidate_all().await;
+        QueriesStorage::<ClusterContentQuery>::invalidate_all().await;
 
         let check = match check {
             Ok(check) => check,
@@ -2483,6 +2487,7 @@ impl Actions {
             }
         };
 
+        QueriesStorage::<ClusterContentQuery>::invalidate_all().await;
         let pending = check.pending();
         let mode = match self.cluster_update_mode(state, cluster_id).await {
             PackageUpdateMode::Skip if manual => PackageUpdateMode::Prompt,
@@ -3306,6 +3311,7 @@ mod tests {
             latest_version_name: "2.0".into(),
             display_name: "Sodium".into(),
             skipped: false,
+            retarget: false,
         }
     }
 
@@ -3322,6 +3328,16 @@ mod tests {
         assert_eq!(
             plan_launch_updates(PackageUpdateMode::Automatic, vec![update("a")]),
             LaunchUpdatePlan::Apply(vec![update("a")]),
+        );
+    }
+
+    #[test]
+    fn automatic_mode_asks_before_switching_to_another_build() {
+        let mut swap = update("b");
+        swap.retarget = true;
+        assert_eq!(
+            plan_launch_updates(PackageUpdateMode::Automatic, vec![update("a"), swap.clone()]),
+            LaunchUpdatePlan::Prompt(vec![update("a"), swap]),
         );
     }
 
