@@ -119,6 +119,7 @@ pub async fn bundle_pin_target(
     ))
 }
 
+#[allow(clippy::too_many_arguments)]
 #[tracing::instrument(level = "debug", skip(child, ctx))]
 pub async fn switch_bundle_package_version(
     cluster_id: i64,
