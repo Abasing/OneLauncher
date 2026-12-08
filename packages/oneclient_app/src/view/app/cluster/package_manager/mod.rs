@@ -257,6 +257,9 @@ pub fn bundle_packages(
                 opted_in,
             );
             row.advanced = advanced;
+            if let BundleFileKind::Managed { version_id, .. } = &file.kind {
+                row.bundle_version_id = Some(version_id.clone());
+            }
             row.deleted = opted_in
                 && !enabled
                 && (ov == Some(OverrideType::Removed) || removed.contains(row.package_id.as_str()))
@@ -385,6 +388,8 @@ pub(crate) fn make_row(
         cluster_file_name,
         author,
         version,
+        version_id: installed_info.and_then(|i| i.version_id.clone()),
+        bundle_version_id: None,
         description,
         icon_url: m.and_then(|p| p.icon_url.clone()),
         size,
@@ -394,6 +399,7 @@ pub(crate) fn make_row(
         installed: installed_info.is_some(),
         hash: installed_info.map(|i| i.hash.clone()),
         update_available,
+        wrong_game: false,
         hidden,
         opted_in,
         copy_status: None,
@@ -1133,6 +1139,7 @@ mod tests {
             display_version: None,
             provider: None,
             published_at: None,
+            targets: Vec::new(),
             added_at: None,
             seen_status: oneclient_core::SeenStatus::Seen,
             size_bytes: None,

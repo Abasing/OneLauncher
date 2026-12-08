@@ -380,7 +380,10 @@ impl EventPump {
             spawn_global(async move { crate::hooks::invalidate_cluster_queries().await });
         }
         if folded.java {
-            spawn_global(async move { crate::hooks::invalidate_java_queries().await });
+            spawn_global(async move {
+                crate::hooks::invalidate_java_queries().await;
+                crate::hooks::invalidate_profile_queries().await;
+            });
         }
         if folded.accounts {
             spawn_global(async move { crate::hooks::invalidate_auth_queries(None).await });
@@ -699,6 +702,18 @@ pub async fn start_launcher(
     );
     oneclient_core::run_startup_tasks(&state);
 
+    if oneclient_common::paths::data_dir()
+        .is_ok_and(oneclient_core::settings::data_dir::in_onedrive)
+    {
+        state
+            .services
+            .events
+            .notify(t("oneclient.events.data_in_onedrive.title"))
+            .body(t("oneclient.events.data_in_onedrive.body"))
+            .info()
+            .send();
+    }
+
     let data_dir = oneclient_common::paths::data_dir()
         .map(|p| p.display().to_string())
         .unwrap_or_default();
@@ -716,6 +731,7 @@ pub async fn start_launcher(
             error: None,
             snapshots: 0,
             data_dir,
+            in_onedrive: false,
             needs_location: false,
         };
     }
@@ -735,15 +751,16 @@ pub fn report_startup_failure(station: &RadioStation<AppState, AppChannel>, err:
     let message = err.to_string();
     tracing::error!("launcher init failed: {err:#}");
 
-    let data_dir = oneclient_common::paths::data_dir()
-        .map(|p| p.display().to_string())
-        .unwrap_or_default();
+    let dir = oneclient_common::paths::data_dir().ok();
+    let in_onedrive = dir.is_some_and(oneclient_core::settings::data_dir::in_onedrive);
+    let data_dir = dir.map(|p| p.display().to_string()).unwrap_or_default();
 
     let mut station = *station;
     {
         let mut guard = station.write_channel(AppChannel::Launcher);
         guard.launcher.error = Some(message.clone());
         guard.launcher.data_dir = data_dir;
+        guard.launcher.in_onedrive = in_onedrive;
         guard.launcher.snapshots = crate::recovery::snapshots().len();
     }
 
