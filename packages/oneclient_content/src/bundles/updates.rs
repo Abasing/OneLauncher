@@ -35,14 +35,10 @@ use crate::bundles::types::{
 };
 use crate::ctx::ContentCtx;
 use crate::error::{ContentError, ContentResult};
-<<<<<<< HEAD
-use crate::packages::store::{DownloadMeta, PackageStore};
-=======
 use crate::packages::dependencies::artifact_path;
 use crate::packages::fabric_version;
 use crate::packages::local_manifest::{JarModId, read_jar_mod_id};
-use crate::packages::store::PackageStore;
->>>>>>> origin/main
+use crate::packages::store::{DownloadMeta, PackageStore};
 use crate::packages::types::LinkedArtifactInfo;
 use oneclient_common::domain::{ContentType, GameLoader, ProviderId};
 
