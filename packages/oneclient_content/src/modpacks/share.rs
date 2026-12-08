@@ -1049,7 +1049,7 @@ async fn install_shared(
             }
         }
     }
-    PackageStore::describe_artifacts(&stored, ctx).await;
+    PackageStore::describe_artifacts(&stored, &cluster, ctx).await;
 
     import_embedded(archive_path, cluster_id, &mut report, ctx).await?;
     disable_shared_files(&cluster, share, &linked_before, ctx).await?;
