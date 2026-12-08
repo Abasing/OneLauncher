@@ -558,7 +558,13 @@ impl Tab {
 }
 
 fn query_score(p: &PackageEntry, query: &SearchQuery) -> Option<MatchScore> {
-    query.best_score([p.name.as_str(), p.file_name.as_str()])
+    // Local mods are searchable by their credited author too, matching the
+    // browse section
+    let mut fields = vec![p.name.as_str(), p.file_name.as_str()];
+    if !p.author.is_empty() {
+        fields.push(p.author.as_str());
+    }
+    query.best_score(fields)
 }
 
 fn search_hidden_filter(saved: HiddenFilter, query: &SearchQuery) -> HiddenFilter {
@@ -1388,5 +1394,46 @@ mod tests {
         assert_eq!(names(&rows), ["new", "old", "undated"]);
         SortMode::UpdatedDesc.sort(&mut rows);
         assert_eq!(names(&rows), ["old", "new", "undated"]);
+    }
+
+    #[test]
+    fn search_matches_the_mod_author() {
+        let mut entry = make_row(
+            "authored-mod".into(),
+            None,
+            ProviderId::Modrinth,
+            0,
+            Vec::new(),
+            true,
+            false,
+            false,
+            None,
+            None,
+            "authored-mod".into(),
+            false,
+            false,
+            true,
+        );
+        entry.author = "apple".into();
+
+        assert!(
+            query_score(&entry, &SearchQuery::new("apple")).is_some(),
+            "the credited author must be searchable"
+        );
+        assert!(
+            query_score(&entry, &SearchQuery::new("authored")).is_some(),
+            "the mod name keeps matching"
+        );
+        assert_eq!(
+            query_score(&entry, &SearchQuery::new("banana")),
+            None,
+            "unrelated queries stay unmatched"
+        );
+        entry.author.clear();
+        assert_eq!(
+            query_score(&entry, &SearchQuery::new("apple")),
+            None,
+            "an empty author must not match every query"
+        );
     }
 }
