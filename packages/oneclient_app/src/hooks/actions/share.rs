@@ -30,6 +30,35 @@ use crate::utils::{count_label, listed};
 const UPDATE_CHECK_LIMIT: Duration = Duration::from_secs(6);
 const MAX_PREVIEW_FILES: usize = 200;
 
+/// Where a duplicate's export archive lands before the modpack import picks it up
+fn duplicate_archive_path(cluster_id: ClusterId) -> PathBuf {
+    let temp = std::env::temp_dir();
+    // Sweep archives left behind by duplicates that never finished installing
+    if let Ok(entries) = std::fs::read_dir(&temp) {
+        let stale = std::time::Duration::from_secs(24 * 60 * 60);
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            if name.to_string_lossy().starts_with("oneclient-duplicate-")
+                && entry.metadata().is_ok_and(|metadata| {
+                    metadata
+                        .modified()
+                        .is_ok_and(|modified| modified.elapsed().is_ok_and(|age| age > stale))
+                })
+            {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
+    }
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|now| now.as_millis())
+        .unwrap_or_default();
+    temp.join(format!(
+        "oneclient-duplicate-{cluster_id}-{stamp}.{}",
+        SHARE_EXTENSION
+    ))
+}
+
 static PENDING_LINKS: Mutex<Option<HashMap<PathBuf, (ShareCode, RemoteShare)>>> = Mutex::new(None);
 
 fn pending_links<R>(
@@ -162,6 +191,53 @@ impl Actions {
 
     pub fn share_cluster(&self, cluster_id: ClusterId, options: ExportOptions) {
         self.start_share(cluster_id, ShareJob::Everything(options));
+    }
+
+    /// Copies the cluster's content into a new instance through the share
+    /// export/import path, so the copy is materialized like any imported pack
+    pub fn duplicate_cluster(&self, cluster_id: ClusterId) {
+        let actions = self.clone();
+        spawn_global(async move {
+            let Ok(state) = launcher::state() else {
+                return;
+            };
+            let cluster = match state.clusters.get(cluster_id).await {
+                Ok(cluster) => cluster,
+                Err(err) => {
+                    tracing::warn!(error = %err, "could not read the cluster to duplicate");
+                    return;
+                }
+            };
+
+            let temp = duplicate_archive_path(cluster_id);
+            let archive = temp.clone();
+            let options = ExportOptions::new(ExportMode::OneClient);
+            let title = tf("oneclient.actions.share.duplicating", &[&cluster.name]);
+            let exported = off_ui({
+                let state = state.clone();
+                async move {
+                    let session = GroupedProgressSession::start(&state.services.events, title);
+                    let exported =
+                        export_cluster_with(&state, cluster_id, &archive, options, Some(&session))
+                            .await;
+                    if exported.is_ok() {
+                        session.finish();
+                    } else {
+                        session.abort();
+                    }
+                    exported
+                }
+            })
+            .await;
+
+            match exported {
+                Ok(_) => actions.install_modpack(ModpackSource::File(temp)),
+                Err(err) => {
+                    tracing::warn!(error = %err, "could not export the cluster to duplicate it");
+                    actions.report_export_failure(&err.to_string());
+                }
+            }
+        });
     }
 
     pub fn share_settings_only(&self, cluster_id: ClusterId, settings: SettingsChoice) {
