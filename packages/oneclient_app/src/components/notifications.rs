@@ -570,12 +570,16 @@ mod tests {
 
     #[test]
     fn the_panel_opens_below_the_cluster_launch_button() {
-        assert!(
-            PANEL_TOP_PX
-                >= crate::theme::NAVBAR_HEIGHT_PX + crate::layout::BAR_SPACING
-                    + crate::layout::HEADER_HEIGHT,
-            "the notification center must drop under the cluster header, \
-             whose right side holds the Launch button"
-        );
+        // PANEL_TOP_PX is derived from these constants, so check the invariant
+        // where it actually holds: at compile time
+        const {
+            assert!(
+                PANEL_TOP_PX
+                    >= crate::theme::NAVBAR_HEIGHT_PX + crate::layout::BAR_SPACING
+                        + crate::layout::HEADER_HEIGHT,
+                "the notification center must drop under the cluster header, \
+                 whose right side holds the Launch button"
+            );
+        }
     }
 }
