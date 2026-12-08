@@ -46,6 +46,9 @@ pub enum JavaError {
     )]
     MissingAwtSupport { path: String },
 
+    #[error("java at '{path}' is still missing {file} after a fresh download")]
+    StillDamaged { path: String, file: String },
+
     #[error(
         "java installation at '{path}' is missing JDK parts (compiler, jmods or JNI headers), reinstall it"
     )]
