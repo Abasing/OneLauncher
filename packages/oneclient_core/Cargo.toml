@@ -39,6 +39,7 @@ oneclient_polyplus.workspace = true
 polyio.workspace = true
 
 # logging
+backtrace = "=0.3.76"
 tracing-subscriber.workspace = true
 tracing.workspace = true
 

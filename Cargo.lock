@@ -4949,6 +4949,7 @@ dependencies = [
  "async-trait",
  "async-tungstenite 0.35.0",
  "async_zip 0.0.19",
+ "backtrace",
  "base64 0.23.1",
  "bytes 1.12.1",
  "chrono",
