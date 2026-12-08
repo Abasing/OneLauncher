@@ -2,4 +2,4 @@
 default: patch
 ---
 
-Drop the unused byteorder and p256 workspace dependencies so the Lint job passes on toolchains that enable the unused-workspace-dependencies lint by default
+Fix the manifest lint failures newer cargo flags by default: drop the unused byteorder, p256, tracing-futures and async-stream workspace dependencies, the unused rand and tokio entries in oneclient_auth and oneclient_discord, the redundant per-crate homepages, and the unused workspace rust-version field
