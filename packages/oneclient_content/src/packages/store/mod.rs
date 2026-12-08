@@ -629,7 +629,7 @@ impl PackageStore {
             // instead of silently stored again; the cache layer hashes the
             // non-cached remainder anyway, so nothing is hashed twice on the
             // storing path
-            let hash = match sha1_file(path).await {
+            let hash = match sha1_file(&path).await {
                 Ok(hash) => Some(normalize_hash(&hash)),
                 Err(_) => None,
             };
@@ -645,9 +645,9 @@ impl PackageStore {
                 }
             }
 
-            match store_local_file(path, hash.as_deref(), *content_type, &cluster, ctx).await {
+            match store_local_file(&path, hash.as_deref(), content_type, &cluster, ctx).await {
                 Ok(row) => {
-                    stored.push((row.clone(), *content_type));
+                    stored.push((row.clone(), content_type));
                     report.imported.push(row);
                 }
                 Err(err) => {
