@@ -106,10 +106,20 @@ pub async fn download_version_file(
     }
 
     // CurseForge leaves the download URL empty when a project turns off
-    // third-party downloads. A cached copy was already served above, so this
-    // file cannot be fetched at all - say that instead of letting the empty
-    // URL die as "relative URL without a base" deep in the net layer.
-    if file.url.is_empty() {
+    // third-party downloads. Ask the provider for a direct url before giving
+    // up; a cached copy was already served above, so a url that is still empty
+    // cannot be fetched at all - say that instead of letting the empty URL die
+    // as "relative URL without a base" deep in the net layer.
+    let mut url = file.url.clone();
+    if url.trim().is_empty()
+        && let Ok(p) = ctx.providers.get(provider)
+        && let Ok(Some(fallback)) = p
+            .download_url(project_id, &version.version_id, ctx)
+            .await
+    {
+        url = fallback;
+    }
+    if url.is_empty() {
         return Err(PackageError::DownloadsDisabled.into());
     }
 
@@ -121,7 +131,7 @@ pub async fn download_version_file(
         &file.file_name,
     )?;
 
-    let size = ensure_artifact_file(&hash, &file.url, &dest, child, meta, ctx).await?;
+    let size = ensure_artifact_file(&hash, &url, &dest, child, meta, ctx).await?;
     let stored_path = relative_cache_path(&dest)?;
 
     let row = artifact_dao::insert_artifact(
