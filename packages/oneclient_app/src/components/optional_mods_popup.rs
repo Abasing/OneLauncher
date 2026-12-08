@@ -142,6 +142,7 @@ fn entry_from_item(
         modpack: None,
         added_at: None,
         published_at: None,
+        bridged: None,
     }
 }
 

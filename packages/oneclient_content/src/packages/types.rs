@@ -375,6 +375,8 @@ pub struct LinkedArtifactInfo {
     pub added_at: Option<String>,
     /// Drives the new/updated badge in the package manager
     pub seen_status: SeenStatus,
+    #[serde(default)]
+    pub bridged: Option<GameLoader>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -432,6 +434,7 @@ mod tests {
             hash: "a".into(),
             cluster_file_name: "a.jar".into(),
             enabled: true,
+            bridged: None,
             content_type,
             file_name: "a.jar".into(),
             size_bytes: None,
