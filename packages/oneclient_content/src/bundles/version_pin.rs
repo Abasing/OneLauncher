@@ -139,8 +139,10 @@ pub async fn switch_bundle_package_version(
     }
 
     let (project, version) = unflagged_version(provider, project_id, version_id, ctx).await?;
-    let artifact =
-        PackageStore::download_and_cache(provider, &project, &version, false, child, ctx).await?;
+    let artifact = PackageStore::download_and_cache(
+        provider, &project, &version, false, child, None, ctx,
+    )
+    .await?;
     crate::packages::updates::install_new_dependencies(
         provider, cluster_id, &project, &version, ctx,
     )
@@ -403,8 +405,16 @@ pub async fn release_bundle_package_pin(
     let project =
         crate::packages::cached_project_detail(ctx, *provider, project_id, file.content_type())
             .await;
-    let artifact =
-        PackageStore::download_and_cache(*provider, &project, &version, false, child, ctx).await?;
+    let artifact = PackageStore::download_and_cache(
+        *provider,
+        &project,
+        &version,
+        false,
+        child,
+        None,
+        ctx,
+    )
+    .await?;
 
     hand_back_to_bundle(cluster_id, bundle_name, file, &owners, &artifact, ctx).await
 }

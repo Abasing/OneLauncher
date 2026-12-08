@@ -506,6 +506,7 @@ async fn restore_opt_ins(cluster_id: i64, package_id: &str, ctx: &ContentCtx) ->
 }
 
 #[tracing::instrument(level = "debug", skip(file, child, ctx), fields(package = %file.display_name()))]
+#[allow(clippy::too_many_arguments)]
 pub async fn install_package_from_bundle(
     file: &BundleFile,
     cluster_id: i64,
