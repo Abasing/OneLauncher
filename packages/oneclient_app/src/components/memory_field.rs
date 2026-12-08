@@ -65,7 +65,7 @@ mod tests {
     #[test]
     fn the_memory_input_and_dropdown_share_one_height() {
         let mut test = launch_test(|| {
-            memory_field(use_state(|| String::new()), "Default", 2048).into_element()
+            memory_field(use_state(String::new), "Default", 2048).into_element()
         });
         for _ in 0..5 {
             test.sync_and_update();
