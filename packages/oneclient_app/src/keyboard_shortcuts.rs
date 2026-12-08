@@ -11,7 +11,7 @@ use oneclient_core::settings::{Keybind, LauncherSettings};
 pub enum AppShortcut {
     /// Ctrl/Cmd+,
     OpenSettings,
-    /// Ctrl/Cmd+F or Ctrl/Cmd+L
+    /// Ctrl/Cmd+F, Ctrl/Cmd+K or Ctrl/Cmd+L
     FocusSearch,
     /// Ctrl/Cmd+[
     Back,
@@ -216,7 +216,9 @@ fn find_shortcut(
         keybind.as_ref() == Some(&pressed) || (keybind.is_some() && keybind == number)
     });
     listed.or_else(|| {
-        (pressed == with_modifiers("f", primary) || pressed == with_modifiers("l", primary))
+        ["f", "k", "l"]
+            .iter()
+            .any(|alias| pressed == with_modifiers(alias, primary))
             .then_some(AppShortcut::FocusSearch)
     })
 }
@@ -371,6 +373,7 @@ mod tests {
         for (key, code, shortcut) in [
             (",", Code::Comma, AppShortcut::OpenSettings),
             ("f", Code::KeyF, AppShortcut::FocusSearch),
+            ("k", Code::KeyK, AppShortcut::FocusSearch),
             ("L", Code::KeyL, AppShortcut::FocusSearch),
             ("[", Code::BracketLeft, AppShortcut::Back),
             ("]", Code::BracketRight, AppShortcut::Forward),

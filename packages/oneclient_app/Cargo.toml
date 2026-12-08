@@ -7,7 +7,6 @@ edition = { workspace = true }
 repository = { workspace = true }
 documentation = { workspace = true }
 readme = { workspace = true }
-homepage = { workspace = true }
 authors = { workspace = true }
 
 [features]
@@ -103,7 +102,6 @@ identifier = "org.polyfrost.OneClient"
 category = "Game"
 publisher = "Abasing"
 copyright = "© 2026 Abasing"
-homepage = "https://github.com/Abasing/OneLauncher"
 long-description = "Next-generation open source Minecraft launcher"
 formats = ["nsis", "app", "dmg", "deb", "appimage"]
 binaries = [{ path = "oneclient_app", main = true }]
@@ -139,6 +137,13 @@ timestamp-url = "https://timestamp.digicert.com"
 [package.metadata.packager.nsis]
 # Without one the installer ships the stock NSIS icon (upstream never set one).
 installer-icon = "icons/icon.ico"
+# The uninstaller shows an unchecked "delete app data" checkbox listing these.
+# %APPDATA%\Polyfrost\OneClient is the data dir the launcher resolves on Windows;
+# the %LOCALAPPDATA% copy only exists for installs that migrated from 1.x.
+appdata-paths = [
+  "$APPDATA/Polyfrost/OneClient",
+  "$LOCALAPPDATA/Polyfrost/OneClient",
+]
 preinstall-section = """
 Section "-OneClientWaitForExit"
   ; The updater starts this installer unattended and then quits. The packager's own
