@@ -3,7 +3,13 @@ name: OneClient Abasing Edition Dev Builds (Unsigned)
 
 on:
   push:
-    branches: [main]
+    branches: [main, develop]
+    paths-ignore:
+      - '**.md'
+      - 'LICENSE'
+      - '.gitignore'
+      - 'docs/**'
+      - '.github/**'
   workflow_dispatch:
     inputs:
       title:
@@ -622,8 +628,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          # main and develop both build here; each run prunes the caches of
+          # its own ref.
+          PRUNE_REF: ${{ github.ref }}
         run: |
-          gh cache list --key v1-rust- --ref refs/heads/main --limit 500 \
+          gh cache list --key v1-rust- --ref "$PRUNE_REF" --limit 500 \
             --sort created_at --order desc --json id,key \
             --jq '.[] | "\(.id) \(.key | sub("(-[0-9a-f]{8}){2}$"; ""))"' |
             awk 'seen[$2]++ { print $1 }' |
