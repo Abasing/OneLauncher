@@ -1237,6 +1237,7 @@ mod tests {
             vendor: "Azul Systems, Inc.".into(),
             os_arch: arch.os_arch().into(),
             is_jdk,
+            java_home: String::new(),
         };
 
         assert!(displaces(&located("25.0.5", native, true), &recorded));
