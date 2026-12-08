@@ -169,6 +169,16 @@ impl Component for ClusterContextMenu {
                 );
             }
 
+            let dispatch = dispatch.clone();
+            context = context.action(
+                IconType::Copy01,
+                t("oneclient.components.cluster_menu.duplicate"),
+                move |()| {
+                    position.set(None);
+                    dispatch.duplicate_cluster(cluster_id);
+                },
+            );
+
             if can_delete {
                 context = context.separator().danger_action(
                     IconType::Trash01,
