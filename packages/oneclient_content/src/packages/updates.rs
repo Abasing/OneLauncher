@@ -889,6 +889,8 @@ mod tests {
         let bundle_projects: HashSet<String> = ["rl".to_string()].into_iter().collect();
 
         assert!(browser_installed_any(&linked, &bundle_hashes, &bundle_projects).is_empty());
+    }
+
     #[test]
     fn only_stored_targets_that_misfit_allow_a_retarget() {
         let mut misfit = linked("a", Some(ProviderId::Modrinth), Some("sodium"), Some("v1"));
@@ -928,6 +930,5 @@ mod tests {
             fabric
         ));
         assert!(!offers_retarget(true, &fits, "1.21.1", GameLoader::Vanilla));
-    }
     }
 }
