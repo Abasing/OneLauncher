@@ -1051,6 +1051,7 @@ async fn take_over_older_user_copies(
     let Some(JarModId {
         id,
         version: Some(shipped),
+        ..
     }) = read_jar_mod_id(&jar).await
     else {
         return Ok(false);
