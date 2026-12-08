@@ -7,7 +7,6 @@ edition.workspace = true
 repository.workspace = true
 documentation.workspace = true
 readme.workspace = true
-homepage.workspace = true
 authors.workspace = true
 
 [lib]
@@ -18,7 +17,6 @@ oneclient_common.workspace = true
 
 chrono.workspace = true
 discord-rich-presence.workspace = true
-tokio.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]

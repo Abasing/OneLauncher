@@ -1338,7 +1338,11 @@ pub async fn sync_cluster_mods(state: &LauncherState, cluster_id: i64) -> bool {
         .map(|(name, _)| name.as_str())
         .collect();
 
-    import_added(&state.services, &cluster, &dir, &added).await
+    let changed = import_added(&state.services, &cluster, &dir, &added).await;
+    !forget_replaced_builds(&state.services, &cluster)
+        .await
+        .is_empty()
+        || changed
 }
 
 async fn launch_uses_cluster_mods(state: &LauncherState, cluster: &Cluster) -> bool {
@@ -1374,6 +1378,72 @@ async fn import_added(
     }
 
     changed
+}
+
+async fn mark_removed_by_hand(
+    services: &LauncherServices,
+    cluster: &Cluster,
+    name: &str,
+    hash: &str,
+) {
+    if let Err(err) = artifact_dao::mark_removed_by_hand(&services.db, cluster.id, hash).await {
+        tracing::warn!(file = %name, error = %err, "failed to record a mod as removed by hand");
+    }
+}
+
+async fn forget_replaced_builds(services: &LauncherServices, cluster: &Cluster) -> Vec<String> {
+    let flagged = match artifact_dao::list_removed_by_hand(&services.db, cluster.id).await {
+        Ok(flagged) => flagged,
+        Err(err) => {
+            tracing::warn!(error = %err, "cannot list mods removed by hand; keeping their cards");
+            return Vec::new();
+        }
+    };
+    if flagged.is_empty() {
+        return Vec::new();
+    }
+    let Some(linked) = linked_mods(cluster, &services.content()).await else {
+        return Vec::new();
+    };
+
+    let mut ids = HashSet::new();
+    for link in linked.iter().filter(|link| link.enabled) {
+        if let Some(id) = jar_mod_id(services, &link.hash).await {
+            ids.insert(id.id);
+        }
+    }
+
+    let mut forgotten = Vec::new();
+    for hash in flagged {
+        let Some(link) = linked.iter().find(|link| link.hash == hash) else {
+            continue;
+        };
+        let Some(id) = jar_mod_id(services, &hash).await else {
+            continue;
+        };
+        if !ids.contains(&id.id) {
+            continue;
+        }
+
+        match artifact_dao::forget_removed_by_hand(&services.db, cluster.id, &hash).await {
+            Ok(true) => {
+                tracing::info!(
+                    file = %link.cluster_file_name,
+                    mod_id = %id.id,
+                    "a build removed by hand was replaced by a new one; dropping its card"
+                );
+                forgotten.push(hash);
+            }
+            Ok(false) => {}
+            Err(err) => tracing::warn!(
+                file = %link.cluster_file_name,
+                error = %err,
+                "failed to drop the card of a replaced build"
+            ),
+        }
+    }
+
+    forgotten
 }
 
 fn merge_live_writes(
@@ -1491,7 +1561,10 @@ async fn sync_mods_folder(
         let relative = manifest::entry_path(ContentType::Mod.folder_name(), name);
         forget_manifest_entry(&cluster_dir, &relative).await;
         match PackageStore::set_artifact_enabled_to(cluster.id, old_hash, false, &ctx).await {
-            Ok(_) => changed = true,
+            Ok(_) => {
+                changed = true;
+                mark_removed_by_hand(services, cluster, name, old_hash).await;
+            }
             Err(err) => {
                 tracing::warn!(file = %name, error = %err, "failed to switch the replaced mod off")
             }
@@ -1518,6 +1591,13 @@ async fn sync_mods_folder(
     )
     .await;
     changed |= !disabled.is_empty();
+    for (name, hash) in &removed {
+        if disabled.contains(name) {
+            mark_removed_by_hand(services, cluster, name, hash).await;
+        }
+    }
+    let forgotten = forget_replaced_builds(services, cluster).await;
+    changed |= !forgotten.is_empty();
     let parked: Vec<ManifestEntry> = renamed
         .into_iter()
         .filter(|(name, _)| disabled.contains(name))
@@ -1529,8 +1609,8 @@ async fn sync_mods_folder(
         .collect();
     let gone: Vec<String> = removed
         .into_iter()
+        .filter(|(name, hash)| disabled.contains(name) && !forgotten.contains(hash))
         .map(|(name, _)| name)
-        .filter(|name| disabled.contains(name))
         .collect();
     if !gone.is_empty() {
         let (title, body) = removal_notice(&gone, cluster.shares_content(ContentType::Mod));
@@ -3671,7 +3751,7 @@ async fn ensure_note(dir: &Path, content_type: ContentType) {
             "It's empty here, but nothing is broken!\n\
         \n\
         OneClient keeps your {noun} safe somewhere else (specifically in the global launcher cache)\
-		and only puts them here while you play. When you close the game, it tidies them away again.\n\
+                and only puts them here while you play. When you close the game, it tidies them away again.\n\
         \n\
         Want to add {noun}? The best way is to do it right inside OneClient. Or you can drop \
         files in this folder, and OneClient will pick them up the next time you play.\n"
@@ -3798,6 +3878,147 @@ async fn sync_fabric_dep_overrides(cluster: &Cluster, game_dir: &Path) -> Launch
 
 #[cfg(test)]
 mod tests {
+    #[tokio::test]
+    async fn redirecting_logs_to_another_cluster_keeps_the_first_clusters_files() {
+        use super::*;
+
+        let root = polyio::testing::ScratchDir::new("redirect_logs_between_clusters");
+        let shared = root.join(".minecraft").join("logs");
+        let first = root.join("clusters").join("first").join("logs");
+        let second = root.join("clusters").join("second").join("logs");
+
+        redirect_dir(&shared, &first).await.unwrap();
+        polyio::write(shared.join("latest.log"), b"first")
+            .await
+            .unwrap();
+
+        assert!(
+            polyio::symlink_metadata(&shared)
+                .await
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
+        assert_eq!(
+            polyio::read(first.join("latest.log")).await.unwrap(),
+            b"first"
+        );
+
+        redirect_dir(&shared, &second).await.unwrap();
+        polyio::write(shared.join("latest.log"), b"second")
+            .await
+            .unwrap();
+
+        assert!(
+            polyio::symlink_metadata(&shared)
+                .await
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
+        assert_eq!(
+            polyio::read(first.join("latest.log")).await.unwrap(),
+            b"first"
+        );
+        assert_eq!(
+            polyio::read(second.join("latest.log")).await.unwrap(),
+            b"second"
+        );
+    }
+
+    #[tokio::test]
+    async fn redirecting_logs_salvages_a_real_shared_dir_into_the_cluster() {
+        use super::*;
+
+        let root = polyio::testing::ScratchDir::new("redirect_logs_salvage");
+        let shared = root.join(".minecraft").join("logs");
+        let target = root.join("clusters").join("first").join("logs");
+        polyio::create_dir_all(&shared).await.unwrap();
+        polyio::write(shared.join("2026-01-01-1.log.gz"), b"old")
+            .await
+            .unwrap();
+
+        redirect_dir(&shared, &target).await.unwrap();
+
+        assert!(
+            polyio::symlink_metadata(&shared)
+                .await
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
+        assert_eq!(
+            polyio::read(target.join("2026-01-01-1.log.gz"))
+                .await
+                .unwrap(),
+            b"old"
+        );
+    }
+
+    #[tokio::test]
+    async fn redirecting_logs_replaces_a_link_whose_cluster_is_gone() {
+        use super::*;
+
+        let root = polyio::testing::ScratchDir::new("redirect_logs_dangling");
+        let shared = root.join(".minecraft").join("logs");
+        let deleted = root.join("clusters").join("deleted");
+        let target = root.join("clusters").join("second").join("logs");
+
+        redirect_dir(&shared, &deleted.join("logs")).await.unwrap();
+        polyio::remove_dir_all(&deleted).await.unwrap();
+
+        redirect_dir(&shared, &target).await.unwrap();
+        polyio::write(shared.join("latest.log"), b"second")
+            .await
+            .unwrap();
+
+        assert_eq!(
+            polyio::read(target.join("latest.log")).await.unwrap(),
+            b"second"
+        );
+        assert!(!polyio::try_exists(&deleted).await.unwrap());
+    }
+
+    #[tokio::test]
+    async fn unlinking_logs_removes_only_the_links() {
+        use super::*;
+
+        let root = polyio::testing::ScratchDir::new("unlink_logs_only_links");
+        let game_dir = root.join(".minecraft");
+        let cluster_logs = root.join("clusters").join("first").join("logs");
+
+        redirect_dir(&game_dir.join("logs"), &cluster_logs)
+            .await
+            .unwrap();
+        polyio::write(cluster_logs.join("latest.log"), b"kept")
+            .await
+            .unwrap();
+        polyio::create_dir_all(game_dir.join("crash-reports"))
+            .await
+            .unwrap();
+        polyio::write(game_dir.join("crash-reports").join("crash.txt"), b"real")
+            .await
+            .unwrap();
+
+        unlink_cluster_logs(&game_dir).await;
+
+        assert!(
+            polyio::symlink_metadata(game_dir.join("logs"))
+                .await
+                .is_err()
+        );
+        assert_eq!(
+            polyio::read(cluster_logs.join("latest.log")).await.unwrap(),
+            b"kept"
+        );
+        assert_eq!(
+            polyio::read(game_dir.join("crash-reports").join("crash.txt"))
+                .await
+                .unwrap(),
+            b"real"
+        );
+    }
+
     #[tokio::test]
     async fn a_cached_jar_with_a_zeroed_tail_is_damaged_despite_its_size() {
         use super::*;
@@ -4002,6 +4223,7 @@ mod tests {
             display_version: None,
             provider: None,
             published_at: None,
+            targets: Vec::new(),
             added_at: None,
             seen_status: oneclient_db::models::SeenStatus::Seen,
         }
