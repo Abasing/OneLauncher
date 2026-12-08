@@ -3,7 +3,6 @@ authors.workspace = true
 description = "OneClient launcher core"
 documentation.workspace = true
 edition.workspace = true
-homepage.workspace = true
 license.workspace = true
 name = "oneclient_core"
 readme.workspace = true
@@ -40,7 +39,6 @@ oneclient_polyplus.workspace = true
 polyio.workspace = true
 
 # logging
-tracing-futures.workspace = true
 tracing-subscriber.workspace = true
 tracing.workspace = true
 
@@ -52,7 +50,6 @@ sqlx.workspace = true
 
 # async
 async-compression.workspace = true
-async-stream.workspace = true
 async-tempfile.workspace = true
 async-trait.workspace = true
 async_zip.workspace = true
