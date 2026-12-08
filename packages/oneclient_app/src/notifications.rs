@@ -1528,6 +1528,7 @@ mod package_update_tests {
             latest_version_name: "2.0".into(),
             display_name: "Sodium".into(),
             skipped: false,
+            retarget: false,
         }
     }
 
