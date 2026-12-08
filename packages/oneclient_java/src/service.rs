@@ -1048,6 +1048,54 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_current_probe_whose_folder_was_deleted_is_not_listed() {
+        let dir = async_tempfile::TempDir::new().await.unwrap();
+        let kept = dir.dir_path().join("kept").join("bin").join("java");
+        std::fs::create_dir_all(kept.parent().unwrap()).unwrap();
+        std::fs::write(&kept, b"").unwrap();
+        let deleted = dir.dir_path().join("deleted").join("bin").join("java");
+
+        let store = crate::store::MemoryJavaStore::new();
+        for path in [&kept, &deleted] {
+            store
+                .upsert(&JavaRuntime {
+                    absolute_path: path.to_string_lossy().into_owned(),
+                    major: 25,
+                    version: "25.0.5".into(),
+                    vendor: JavaVendor::Microsoft,
+                    os_arch: "x64".into(),
+                    is_jdk: true,
+                    probe_version: PROBE_VERSION,
+                })
+                .await
+                .unwrap();
+        }
+
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+        let events = EventBus::new(tx);
+        let net = RequestClient::new(oneclient_net::NetConfig::default()).unwrap();
+        let service = JavaService::new(store.clone(), net, events);
+
+        let kept = kept.to_string_lossy().into_owned();
+        let listed: Vec<String> = service
+            .list_runtimes()
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|runtime| runtime.absolute_path)
+            .collect();
+        assert_eq!(listed, [kept.clone()]);
+        let recorded: Vec<String> = store
+            .list()
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|runtime| runtime.absolute_path)
+            .collect();
+        assert_eq!(recorded, [kept]);
+    }
+
+    #[tokio::test]
     async fn a_failed_vendor_install_asks_again_instead_of_switching_vendor() {
         use oneclient_events::{Answer, Event, Notification};
 
@@ -1148,54 +1196,6 @@ mod tests {
         assert!(!asks_again_after(&store));
         assert!(!asks_again_after(&JavaError::Cancelled));
         assert!(asks_again_after(&JavaError::PackageNotFound { major: 21 }));
-    }
-
-    #[tokio::test]
-    async fn a_current_probe_whose_folder_was_deleted_is_not_listed() {
-        let dir = async_tempfile::TempDir::new().await.unwrap();
-        let kept = dir.dir_path().join("kept").join("bin").join("java");
-        std::fs::create_dir_all(kept.parent().unwrap()).unwrap();
-        std::fs::write(&kept, b"").unwrap();
-        let deleted = dir.dir_path().join("deleted").join("bin").join("java");
-
-        let store = crate::store::MemoryJavaStore::new();
-        for path in [&kept, &deleted] {
-            store
-                .upsert(&JavaRuntime {
-                    absolute_path: path.to_string_lossy().into_owned(),
-                    major: 25,
-                    version: "25.0.5".into(),
-                    vendor: JavaVendor::Microsoft,
-                    os_arch: "x64".into(),
-                    is_jdk: true,
-                    probe_version: PROBE_VERSION,
-                })
-                .await
-                .unwrap();
-        }
-
-        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
-        let events = EventBus::new(tx);
-        let net = RequestClient::new(oneclient_net::NetConfig::default()).unwrap();
-        let service = JavaService::new(store.clone(), net, events);
-
-        let kept = kept.to_string_lossy().into_owned();
-        let listed: Vec<String> = service
-            .list_runtimes()
-            .await
-            .unwrap()
-            .into_iter()
-            .map(|runtime| runtime.absolute_path)
-            .collect();
-        assert_eq!(listed, vec![kept.clone()]);
-        let recorded: Vec<String> = store
-            .list()
-            .await
-            .unwrap()
-            .into_iter()
-            .map(|runtime| runtime.absolute_path)
-            .collect();
-        assert_eq!(recorded, [kept]);
     }
 
     #[test]

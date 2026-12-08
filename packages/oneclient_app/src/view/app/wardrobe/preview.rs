@@ -1823,4 +1823,19 @@ mod tests {
         let picked = Selection::MojangCape(uuid::Uuid::new_v4().to_string());
         assert!(faces_back(Some(&picked), None));
     }
+
+    #[test]
+    fn back_items_face_back() {
+        assert!(faces_back(Some(&Selection::MojangCape("a".into())), None));
+        for kind in BACK_VIEW_TYPES {
+            assert!(faces_back(Some(&Selection::Shop(1)), Some(kind)));
+        }
+    }
+
+    #[test]
+    fn other_picks_face_front() {
+        assert!(!faces_back(Some(&Selection::Shop(1)), Some(api::CosmeticType::Hat)));
+        assert!(!faces_back(Some(&Selection::Skin(1)), None));
+        assert!(!faces_back(Some(&Selection::Emote(1)), None));
+    }
 }
