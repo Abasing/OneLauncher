@@ -517,6 +517,7 @@ pub async fn install_package(
                 &version,
                 false,
                 Some(&child),
+                None,
                 &content,
             )
                 .await
@@ -744,6 +745,7 @@ pub async fn update_dependencies_for_local(
                 false,
                 false,
                 Some(&child),
+                None,
                 &content,
             )
             .await;
