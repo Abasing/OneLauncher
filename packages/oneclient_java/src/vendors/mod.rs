@@ -13,6 +13,7 @@ mod graalvm;
 mod liberica;
 mod microsoft;
 mod mojang;
+mod polyfrost;
 mod zulu;
 
 pub use adoptium::AdoptiumRuntimeProvider;
@@ -23,6 +24,7 @@ pub use liberica::LibericaRuntimeProvider;
 pub use microsoft::MicrosoftRuntimeProvider;
 pub(crate) use mojang::INSTALL_PREFIX as MOJANG_INSTALL_PREFIX;
 pub use mojang::MojangRuntimeProvider;
+pub use polyfrost::PolyfrostRuntimeProvider;
 use serde::{Deserialize, Deserializer, Serialize};
 pub use zulu::ZuluRuntimeProvider;
 
@@ -37,7 +39,14 @@ pub fn runtime_providers() -> Vec<Box<dyn JavaRuntimeProvider>> {
         Box::new(MojangRuntimeProvider),
     ];
     if crate::platform::is_legacy_macos() {
-        providers.sort_by_key(|provider| provider.vendor() != JavaVendor::Mojang);
+        // Polyfrost serves Java 25 on the old systems; Mojang stays second so
+        // its older builds remain the fallback for the remaining majors.
+        providers.push(Box::new(PolyfrostRuntimeProvider));
+        providers.sort_by_key(|provider| match provider.vendor() {
+            JavaVendor::Polyfrost => 0,
+            JavaVendor::Mojang => 1,
+            _ => 2,
+        });
     }
     providers
 }
@@ -140,6 +149,7 @@ pub enum JavaVendor {
     Adoptium,
     Liberica,
     Mojang,
+    Polyfrost,
     OpenJDK,
     Other(String),
 }
@@ -153,6 +163,7 @@ impl std::fmt::Display for JavaVendor {
             JavaVendor::Corretto => f.write_str("Corretto"),
             JavaVendor::Microsoft => f.write_str("Microsoft"),
             JavaVendor::Mojang => f.write_str("Mojang"),
+            JavaVendor::Polyfrost => f.write_str("Polyfrost"),
             JavaVendor::Oracle => f.write_str("Oracle"),
             JavaVendor::GraalVm => f.write_str("GraalVM"),
             JavaVendor::OpenJDK => f.write_str("OpenJDK"),
@@ -174,6 +185,8 @@ impl FromStr for JavaVendor {
                 Self::Liberica
             } else if v.contains("mojang") {
                 Self::Mojang
+            } else if v.contains("polyfrost") {
+                Self::Polyfrost
             } else if v.contains("microsoft") {
                 Self::Microsoft
             } else if v.contains("graalvm") && !v.contains("community") {
