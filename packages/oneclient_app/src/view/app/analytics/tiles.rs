@@ -241,6 +241,9 @@ fn persona_badge(persona: Persona) -> Element {
             label()
                 .text(persona.description().to_string())
                 .font_size(text_size(11.))
+                // Same rendered line box as the title so both centered labels
+                // put their baselines on one visual line
+                .line_height(1.3)
                 .max_lines(1)
                 .color(colors::fg_secondary()),
         )
@@ -259,5 +262,57 @@ fn persona_icon(persona: Persona) -> IconType {
         Persona::WeekendWarrior => IconType::Calendar,
         Persona::Gamer => IconType::Rocket02,
         Persona::Sprinter => IconType::Play,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use freya_testing::prelude::*;
+
+    use super::*;
+
+    fn badge_app() -> impl IntoElement {
+        rect()
+            .width(Size::px(220.))
+            .height(Size::px(40.))
+            .child(persona_badge(Persona::WeekendWarrior))
+    }
+
+    fn settle() -> TestingRunner {
+        let mut test = launch_test(badge_app);
+        for _ in 0..5 {
+            test.sync_and_update();
+        }
+        test
+    }
+
+    #[test]
+    fn the_persona_description_aligns_with_its_title() {
+        let test = settle();
+
+        let title = test.find(|node, element| {
+            Label::try_downcast(element)
+                .filter(|label| label.text.as_ref() == "Weekend Warrior")
+                .map(|_| node)
+        });
+        let description = test.find(|node, element| {
+            Label::try_downcast(element)
+                .filter(|label| label.text.as_ref() == "Mostly weekends")
+                .map(|_| node)
+        });
+        let (title, description) = (title.expect("title"), description.expect("description"));
+
+        let title_area = title.layout().area;
+        let description_area = description.layout().area;
+        let title_middle = title_area.min_y() + title_area.height() / 2.0;
+        let description_middle = description_area.min_y() + description_area.height() / 2.0;
+
+        assert!(
+            (title_middle - description_middle).abs() <= 0.6,
+            "the description sits {:+.2}px off the title's middle (title {:?}, description {:?})",
+            title_middle - description_middle,
+            title_area,
+            description_area,
+        );
     }
 }

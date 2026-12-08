@@ -179,6 +179,11 @@ impl App for OneClientApp {
 }
 
 fn main() {
+    // The game sandbox relaunches this executable as its helper
+    if oneclient_core::game::sandbox::run_helper() {
+        return;
+    }
+
     let cli = cli::parse();
 
     let mut builder = Builder::new_multi_thread();
@@ -233,6 +238,15 @@ fn main() {
         oneclient_core::logger::init()
     }
     .expect("Failed to initialize logger");
+
+    match rt.block_on(oneclient_core::relocate::migrate_shared_minecraft_dir()) {
+        Ok(Some(from)) => tracing::info!(
+            from = %from.display(),
+            "moved the shared Minecraft folder to its visible name"
+        ),
+        Ok(None) => {}
+        Err(err) => tracing::error!("{err}"),
+    }
 
     match adopted {
         Ok(Some(from)) => {
@@ -315,6 +329,11 @@ fn main() {
         launch_config = launch_config.with_plugin(platform::frame::FramePlugin(settings.window_frame_fix));
     }
 
+    #[cfg(target_os = "linux")]
+    if start_maximized {
+        launch_config = launch_config.with_plugin(platform::MaximizeOnShowPlugin::default());
+    }
+
     if show_tray_icon {
         launch_config = launch_config.with_tray(platform::tray::build, platform::tray::handle);
     }
@@ -331,9 +350,9 @@ fn main_window_config(app: OneClientApp, start_maximized: bool) -> WindowConfig 
     .with_title(constants::WINDOW_TITLE)
     .with_renderer(platform::renderer())
     .with_app_id(constants::WINDOW_APP_ID)
-    .with_icon(LaunchConfig::window_icon(include_bytes!(
-        "../icons/128x128.png"
-    )))
+    .with_icon(LaunchConfig::window_icon(
+        platform::current_window_icon_bytes(),
+    ))
     .with_size(1200., 800.)
     .with_min_size(800., 600.)
     .with_transparency(false)

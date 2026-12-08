@@ -185,19 +185,7 @@ async fn cached_version_detail(
     })
 }
 
-/// How long a project's cached name, summary and icon are trusted before the
-/// provider is asked again. A modder updating their project page would
-/// otherwise never show up here - the cache filled once and stayed (#1302)
-const META_REFRESH_TTL: chrono::Duration = chrono::Duration::days(7);
-
-const SQLITE_DATETIME: &str = "%Y-%m-%d %H:%M:%S";
-
-fn is_stale(updated_at: Option<&str>) -> bool {
-    match updated_at.and_then(|s| chrono::NaiveDateTime::parse_from_str(s, SQLITE_DATETIME).ok()) {
-        Some(updated) => updated < chrono::Utc::now().naive_utc() - META_REFRESH_TTL,
-        None => true,
-    }
-}
+const PACKAGE_META_MAX_AGE_DAYS: u32 = 7;
 
 #[tracing::instrument(level = "debug", skip(ctx, project_ids))]
 pub async fn fetch_package_meta(
@@ -231,52 +219,62 @@ pub async fn fetch_package_meta(
         return Ok(out);
     }
 
-    // A row older than the TTL is as good as missing: the provider is the only
-    // source for an updated name, summary or icon, and a project whose author
-    // line never filled in is worth one more try too
+    // A row older than the TTL comes back from the stale list below; a project
+    // whose author line never filled in is worth one more try too
     let missing: Vec<String> = project_ids
         .iter()
-        .filter(|id| {
-            out.get(*id)
-                .is_none_or(|m| m.author.is_empty() || is_stale(m.updated_at.as_deref()))
-        })
+        .filter(|id| out.get(*id).is_none_or(|m| m.author.is_empty()))
         .cloned()
         .collect();
-    if missing.is_empty() {
+    let stale: Vec<String> = meta_dao::list_stale_package_metadata(
+        &ctx.db,
+        provider_repr,
+        project_ids,
+        PACKAGE_META_MAX_AGE_DAYS,
+    )
+    .await
+    .unwrap_or_default()
+    .into_iter()
+    .filter(|id| !missing.contains(id))
+    .collect();
+    if missing.is_empty() && stale.is_empty() {
         return Ok(out);
     }
 
     tracing::debug!(
-        count = missing.len(),
-        "fetching missing or stale package metadata from provider"
+        missing = missing.len(),
+        stale = stale.len(),
+        "fetching package metadata from provider"
     );
 
+    let requested: Vec<String> = missing.iter().chain(&stale).cloned().collect();
     let details = match ctx
         .providers
         .get(provider)?
-        .get_projects(&missing, ctx)
+        .get_projects(&requested, ctx)
         .await
     {
         Ok(details) => details,
-        // The cached copy still renders; the refresh simply waits for next time
-        Err(err) => {
-            tracing::debug!(
-                count = missing.len(),
-                %err,
-                "package metadata refresh failed, serving the cached copy"
-            );
+        // Only-stale refreshes may fail quietly: the cached copy still renders
+        Err(err) if missing.is_empty() => {
+            tracing::warn!(error = %err, "failed to refresh stale package metadata");
             return Ok(out);
         }
+        Err(err) => return Err(err),
     };
 
     for detail in details {
+        let author = match (detail.author.is_empty(), out.get(&detail.id)) {
+            (true, Some(cached)) => cached.author.clone(),
+            _ => detail.author,
+        };
         let meta = CachedPackageMeta {
             provider,
             updated_at: Some(chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string()),
             project_id: detail.id,
             name: detail.name,
             summary: detail.summary,
-            author: detail.author,
+            author,
             icon_url: detail.icon_url,
         };
         meta_dao::upsert_package_metadata(
@@ -295,32 +293,3 @@ pub async fn fetch_package_meta(
     Ok(out)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::{SQLITE_DATETIME, is_stale};
-    use chrono::{Duration, NaiveDateTime, Utc};
-
-    fn age_str(days_ago: i64) -> String {
-        (Utc::now().naive_utc() - Duration::days(days_ago))
-            .format(SQLITE_DATETIME)
-            .to_string()
-    }
-
-    #[test]
-    fn rows_older_than_the_ttl_ask_the_provider_again() {
-        assert!(!is_stale(Some(&age_str(0))));
-        assert!(!is_stale(Some(&age_str(6))));
-        assert!(is_stale(Some(&age_str(7))));
-        assert!(is_stale(Some(&age_str(400))));
-        assert!(
-            is_stale(None),
-            "a row without an age has no reason to be trusted"
-        );
-        assert!(
-            is_stale(Some("not a date")),
-            "an unparseable age says nothing about freshness"
-        );
-        // Sanity: the formatter agrees with what SQLite writes
-        assert!(NaiveDateTime::parse_from_str("2026-11-28 14:00:00", SQLITE_DATETIME).is_ok());
-    }
-}

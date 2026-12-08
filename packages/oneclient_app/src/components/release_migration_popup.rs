@@ -166,6 +166,7 @@ impl Component for ReleaseMigrationPopup {
         let other_popup = snapshot.cluster_update.is_some()
             || snapshot.optional_mods.is_some()
             || snapshot.bundle_choices.is_some()
+            || snapshot.bundle_update_confirm.is_some()
             || snapshot.package_updates.is_some()
             || snapshot.pending_prompt.is_some();
         if blocked_by_route(&route) || other_popup {
@@ -747,7 +748,15 @@ fn package_list(
     };
 
     if rows.is_empty() && skipped.is_empty() && dependencies.is_empty() {
-        let message = if plan.packages.is_empty() && plan.dependencies.is_empty() {
+        let message = if plan.packages.is_empty()
+            && plan.dependencies.is_empty()
+            && plan.bundle_choices > 0
+        {
+            tf(
+                "oneclient.components.release_migration.only_choices",
+                &[&source_title],
+            )
+        } else if plan.packages.is_empty() && plan.dependencies.is_empty() {
             tf(
                 "oneclient.components.release_migration.nothing_compatible",
                 &[&source_title, &target_version],
@@ -1251,7 +1260,8 @@ fn footer(
     );
 
     let target_name = prompt.target().map(cluster_title).unwrap_or_default();
-    let enabled = count > 0 && running.is_none();
+    let carries_choices = plan.is_some_and(|plan| plan.bundle_choices > 0);
+    let enabled = (count > 0 || carries_choices) && running.is_none();
     let mut migrate = Button::new()
         .primary()
         .enabled(enabled)

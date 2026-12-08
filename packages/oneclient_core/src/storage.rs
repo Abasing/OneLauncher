@@ -48,6 +48,7 @@ pub struct StorageReport {
     pub unreferenced_cache: ReclaimableEntry,
     pub legacy_cluster_content: ReclaimableEntry,
     pub unused_natives: ReclaimableEntry,
+    pub stale_version_files: ReclaimableEntry,
 }
 
 #[tracing::instrument(skip(state))]
@@ -87,7 +88,7 @@ pub async fn storage_report(state: &LauncherState) -> LauncherResult<StorageRepo
     let mut steps = ScanSteps {
         events: &state.services.events,
         done: 0,
-        total: (category_dirs.len() + cluster_list.len() + 3) as u64,
+        total: (category_dirs.len() + cluster_list.len() + 4) as u64,
     };
 
     let mut seen = SeenFiles::default();
@@ -119,6 +120,9 @@ pub async fn storage_report(state: &LauncherState) -> LauncherResult<StorageRepo
     steps.begin("leftover cluster content");
     let legacy = legacy_cluster_content(&cluster_list).await;
 
+    steps.begin("unused version files");
+    let stale_versions = stale_version_files(state).await;
+
     steps.begin("total size");
     let mut total_bytes = dir_size(data).await;
     if data != config {
@@ -132,6 +136,7 @@ pub async fn storage_report(state: &LauncherState) -> LauncherResult<StorageRepo
         unreferenced_cache,
         legacy_cluster_content: legacy,
         unused_natives: unused_natives(state).await,
+        stale_version_files: stale_versions,
     })
 }
 
@@ -308,6 +313,54 @@ async fn unused_natives(state: &LauncherState) -> ReclaimableEntry {
             NativesLeftover::Unused(dir) => dir_size(dir).await,
             NativesLeftover::Foreign(_, files) => files.iter().map(|(_, size)| size).sum(),
         };
+    }
+    found
+}
+
+/// Version folders under `versions_dir` that no instance can launch anymore.
+/// The same resolution the natives sweep uses decides what is kept, so a
+/// version whose folder is kept here matches the natives behavior.
+async fn stale_version_dirs(state: &LauncherState) -> Vec<PathBuf> {
+    if !state.games.active_ids().is_empty() {
+        return Vec::new();
+    }
+
+    let Some(in_use) = natives_in_use(state).await else {
+        return Vec::new();
+    };
+    let Ok(root) = paths::versions_dir() else {
+        return Vec::new();
+    };
+
+    let mut stale = Vec::new();
+    let Ok(mut entries) = polyio::read_dir(&root).await else {
+        return stale;
+    };
+
+    while let Ok(Some(entry)) = entries.next_entry().await {
+        let Ok(file_type) = entry.file_type().await else {
+            continue;
+        };
+        if !file_type.is_dir() {
+            continue;
+        }
+        let path = entry.path();
+        let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
+            continue;
+        };
+        if !in_use.keeps(name) {
+            stale.push(path);
+        }
+    }
+
+    stale
+}
+
+async fn stale_version_files(state: &LauncherState) -> ReclaimableEntry {
+    let mut found = ReclaimableEntry::default();
+    for dir in stale_version_dirs(state).await {
+        found.files += 1;
+        found.bytes += dir_size(&dir).await;
     }
     found
 }
@@ -542,6 +595,38 @@ async fn remove_foreign_files(root: &Path, files: Vec<(PathBuf, u64)>) -> bool {
     any
 }
 
+pub async fn clean_stale_version_files(state: &LauncherState) -> LauncherResult<u64> {
+    if showing_fixture() {
+        tracing::info!("fixture storage report is active; skipping version cleanup");
+        return Ok(0);
+    }
+
+    if !state.games.active_ids().is_empty() {
+        tracing::info!("a game is running; skipping version cleanup");
+        return Ok(0);
+    }
+    let Some(_launch_slot) = state.games.try_launch_slot() else {
+        tracing::info!("a game is launching; skipping version cleanup");
+        return Ok(0);
+    };
+
+    let mut freed = 0;
+    for dir in stale_version_dirs(state).await {
+        let size = dir_size(&dir).await;
+        match polyio::remove_dir_all(&dir).await {
+            Ok(()) => {
+                tracing::info!(path = %dir.display(), "removed unused version files");
+                freed += size;
+            }
+            Err(err) => {
+                tracing::warn!(path = %dir.display(), "could not remove version files: {err}");
+            }
+        }
+    }
+
+    Ok(freed)
+}
+
 pub async fn clean_legacy_cluster_content(state: &LauncherState) -> LauncherResult<usize> {
     if showing_fixture() {
         tracing::info!("fixture storage report is active; skipping leftover cleanup");
@@ -580,6 +665,7 @@ fn fixture_report() -> Option<StorageReport> {
             unreferenced_cache: ReclaimableEntry::default(),
             legacy_cluster_content: ReclaimableEntry::default(),
             unused_natives: ReclaimableEntry::default(),
+            stale_version_files: ReclaimableEntry::default(),
         },
         "clean" => StorageReport {
             total_bytes: 1_284_000_000,
@@ -601,6 +687,7 @@ fn fixture_report() -> Option<StorageReport> {
             unreferenced_cache: ReclaimableEntry::default(),
             legacy_cluster_content: ReclaimableEntry::default(),
             unused_natives: ReclaimableEntry::default(),
+            stale_version_files: ReclaimableEntry::default(),
         },
         "full" => StorageReport {
             total_bytes: 4_930_000_000,
@@ -633,6 +720,10 @@ fn fixture_report() -> Option<StorageReport> {
             unused_natives: ReclaimableEntry {
                 bytes: 4_200_000,
                 files: 3,
+            },
+            stale_version_files: ReclaimableEntry {
+                bytes: 156_000_000,
+                files: 2,
             },
         },
         other => {
