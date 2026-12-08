@@ -517,6 +517,7 @@ pub async fn install_package(
                 &version,
                 false,
                 Some(&child),
+                None,
                 &content,
             )
                 .await
@@ -594,6 +595,7 @@ pub async fn install_package(
             false,
             false,
             Some(&dependency_child),
+            None,
             &state.services.content(),
         )
         .await;
@@ -629,6 +631,7 @@ pub async fn install_package(
             incompatible == IncompatibleMode::Allow,
             false,
             Some(&child),
+            None,
             &content,
         )
         .await?;
@@ -742,6 +745,7 @@ pub async fn update_dependencies_for_local(
                 false,
                 false,
                 Some(&child),
+                None,
                 &content,
             )
             .await;
@@ -797,6 +801,7 @@ async fn install_datapack(
             version,
             false,
             Some(&child),
+            None,
             &state.services.content(),
         )
         .await?;

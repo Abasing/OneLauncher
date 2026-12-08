@@ -528,8 +528,16 @@ pub async fn apply_browser_package_update(
     let root_hash = if enabled_before == Some(false) {
         None
     } else {
-        PackageStore::download_and_cache(update.provider, &project, &version, false, child, ctx)
-            .await
+        PackageStore::download_and_cache(
+            update.provider,
+            &project,
+            &version,
+            false,
+            child,
+            None,
+            ctx,
+        )
+        .await
             .inspect_err(|err| tracing::warn!(%err, "could not download the update ahead of its dependencies"))
             .ok()
             .map(|artifact| artifact.hash)
@@ -556,6 +564,7 @@ pub async fn apply_browser_package_update(
         true,
         false,
         child,
+        None,
         ctx,
     )
     .await?;
@@ -645,6 +654,7 @@ pub(crate) async fn install_new_dependencies(
             true,
             false,
             dependency_child.as_ref(),
+            None,
             ctx,
         )
         .await;
