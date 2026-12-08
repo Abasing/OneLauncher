@@ -864,7 +864,6 @@ mod tests {
     }
 
     #[test]
-<<<<<<< HEAD
     fn a_bridged_build_of_a_bundle_project_is_the_users_own() {
         let bundle = linked("a", Some(ProviderId::Modrinth), Some("rl"), Some("v1"));
         let mut neoforge = linked("b", Some(ProviderId::Modrinth), Some("rl"), Some("v2"));
@@ -890,7 +889,7 @@ mod tests {
         let bundle_projects: HashSet<String> = ["rl".to_string()].into_iter().collect();
 
         assert!(browser_installed_any(&linked, &bundle_hashes, &bundle_projects).is_empty());
-=======
+    #[test]
     fn only_stored_targets_that_misfit_allow_a_retarget() {
         let mut misfit = linked("a", Some(ProviderId::Modrinth), Some("sodium"), Some("v1"));
         misfit.targets = vec![GameTarget {
@@ -929,6 +928,6 @@ mod tests {
             fabric
         ));
         assert!(!offers_retarget(true, &fits, "1.21.1", GameLoader::Vanilla));
->>>>>>> origin/main
+    }
     }
 }

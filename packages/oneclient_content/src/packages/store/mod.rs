@@ -401,7 +401,6 @@ impl PackageStore {
 
         let mut linked: Vec<LinkedArtifactInfo> = rows
             .into_iter()
-<<<<<<< HEAD
             .map(|row| {
                 let content_type =
                     ContentType::from_repr(row.content_type as u8).unwrap_or(ContentType::Mod);
@@ -419,32 +418,13 @@ impl PackageStore {
                     display_version: row.display_version,
                     provider: row.provider.and_then(|p| ProviderId::from_repr(p as u8)),
                     published_at: row.published_at,
-                    added_at: row.added_at,
-                    seen_status: SeenStatus::from_repr(row.seen_status).unwrap_or_default(),
-                }
-=======
-            .map(|row| LinkedArtifactInfo {
-                hash: row.hash,
-                cluster_file_name: row.cluster_file_name,
-                enabled: row.enabled != 0,
-                content_type: ContentType::from_repr(row.content_type as u8)
-                    .unwrap_or(ContentType::Mod),
-                file_name: row.file_name,
-                size_bytes: row.size_bytes.map(|s| s as u64),
-                project_id: row.project_id,
-                version_id: row.version_id,
-                display_name: row.display_name,
-                display_version: row.display_version,
-                provider: row.provider.and_then(|p| ProviderId::from_repr(p as u8)),
-                published_at: row.published_at,
                 targets: row
                     .targets
                     .and_then(|raw| serde_json::from_str(&raw).ok())
                     .unwrap_or_default(),
-                added_at: row.added_at,
-                seen_status: SeenStatus::from_repr(row.seen_status).unwrap_or_default(),
->>>>>>> origin/main
-            })
+                    added_at: row.added_at,
+                    seen_status: SeenStatus::from_repr(row.seen_status).unwrap_or_default(),
+                }            })
             .collect();
 
         for info in linked.iter_mut().filter(|info| info.added_at.is_none()) {
