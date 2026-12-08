@@ -71,6 +71,16 @@ impl Component for SettingsStorage {
             }
             .into_element(),
         )
+        .child(
+            ReclaimRow {
+                icon: IconType::LayersThree01,
+                title: t("oneclient.settings.storage.versions.title"),
+                description: stale_versions_description(&report.stale_version_files),
+                action: StorageAction::CleanStaleVersionFiles,
+                empty: report.stale_version_files.is_empty(),
+            }
+            .into_element(),
+        )
         .child(section_header(t(
             "oneclient.settings.storage.section.usage",
         )))
@@ -95,7 +105,8 @@ impl Component for SettingsStorage {
 fn hero(report: &StorageReport, refresh: Element) -> impl IntoElement {
     let reclaimable = report.unreferenced_cache.bytes
         + report.legacy_cluster_content.bytes
-        + report.unused_natives.bytes;
+        + report.unused_natives.bytes
+        + report.stale_version_files.bytes;
 
     let subtitle = if reclaimable > 0 {
         tf(
@@ -333,6 +344,24 @@ fn unused_cache_description(entry: &ReclaimableEntry) -> String {
     } else {
         tf(
             "oneclient.settings.storage.unused_cache.description.other",
+            &[&format_bytes(entry.bytes), &entry.files],
+        )
+    }
+}
+
+fn stale_versions_description(entry: &ReclaimableEntry) -> String {
+    if entry.is_empty() {
+        return t("oneclient.settings.storage.versions.empty").to_string();
+    }
+
+    if entry.files == 1 {
+        tf(
+            "oneclient.settings.storage.versions.description.one",
+            &[&format_bytes(entry.bytes), &entry.files],
+        )
+    } else {
+        tf(
+            "oneclient.settings.storage.versions.description.other",
             &[&format_bytes(entry.bytes), &entry.files],
         )
     }

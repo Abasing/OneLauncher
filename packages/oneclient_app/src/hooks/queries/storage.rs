@@ -45,6 +45,7 @@ pub async fn invalidate_storage_queries() {
 pub enum StorageAction {
     CleanUnreferencedCache,
     CleanLegacyClusterContent,
+    CleanStaleVersionFiles,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -68,6 +69,11 @@ impl MutationCapability for StorageActionMutation {
                 }
                 StorageAction::CleanLegacyClusterContent => {
                     oneclient_core::storage::clean_cluster_leftovers(&state)
+                        .await
+                        .map(|_| ())
+                }
+                StorageAction::CleanStaleVersionFiles => {
+                    oneclient_core::storage::clean_stale_version_files(&state)
                         .await
                         .map(|_| ())
                 }
