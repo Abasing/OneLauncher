@@ -18,11 +18,12 @@ use crate::bundles::updates::{FIRST_BUNDLE_INSTALL_BUDGET, prefetch_until};
 use crate::ctx::ContentCtx;
 use crate::error::ContentError;
 use crate::error::ContentResult;
+use crate::packages::bridge::PackageKey;
 use crate::packages::dependencies::artifact_path;
 use crate::packages::read_jar_dependencies;
 use crate::packages::store::{
-    LiveSync, PackageStore, artifact_absolute_path, drop_unmanaged_mod, evict_if_unused,
-    try_unlink_materialized,
+    DownloadMeta, LiveSync, PackageStore, artifact_absolute_path,
+    drop_unmanaged_mod, evict_if_unused, try_unlink_materialized,
 };
 use crate::packages::types::{ExternalFile, LinkedArtifactInfo, VersionDetail};
 use oneclient_common::domain::{ContentType, GameLoader, ProviderId};
@@ -509,6 +510,7 @@ async fn restore_opt_ins(cluster_id: i64, package_id: &str, ctx: &ContentCtx) ->
 }
 
 #[tracing::instrument(level = "debug", skip(file, child, ctx), fields(package = %file.display_name()))]
+#[allow(clippy::too_many_arguments)]
 pub async fn install_package_from_bundle(
     file: &BundleFile,
     cluster_id: i64,
@@ -516,6 +518,7 @@ pub async fn install_package_from_bundle(
     skip_compatibility: bool,
     keep_user_copies: bool,
     child: Option<&GroupedProgressChild>,
+    meta: Option<&DownloadMeta>,
     ctx: &ContentCtx,
 ) -> ContentResult<String> {
     let cluster = PackageStore::get_cluster(cluster_id, ctx).await?;
@@ -545,6 +548,7 @@ pub async fn install_package_from_bundle(
                 false,
                 !keep_user_copies,
                 child,
+                meta,
                 ctx,
             )
             .await?;
@@ -614,6 +618,7 @@ async fn cached_copy_intact(hash: &str, ctx: &ContentCtx) -> bool {
 pub(crate) async fn prefetch_bundle_file(
     file: &BundleFile,
     child: Option<&GroupedProgressChild>,
+    meta: Option<&DownloadMeta>,
     ctx: &ContentCtx,
 ) -> ContentResult<()> {
     match &file.kind {
@@ -632,8 +637,10 @@ pub(crate) async fn prefetch_bundle_file(
             .await;
             let version =
                 resolve_bundle_version(*provider, project_id, version_id, sha1, ctx).await?;
-            PackageStore::download_and_cache(*provider, &project, &version, false, child, ctx)
-                .await?;
+            PackageStore::download_and_cache(
+                *provider, &project, &version, false, child, meta, ctx,
+            )
+            .await?;
         }
         BundleFileKind::External { file: ext, .. } => {
             crate::packages::store::download_external(ext, false, child, ctx).await?;
@@ -694,6 +701,7 @@ pub async fn install_bundle(
         .iter()
         .find(|a| a.manifest.name == bundle_name)
         .ok_or(BundleError::NotFound(bundle_name.to_string()))?;
+    let meta = bundles.download_meta(&cluster.mc_version, loader).await;
 
     let installed = install_enabled_bundle_files(
         archive,
@@ -702,6 +710,7 @@ pub async fn install_bundle(
         true,
         skip_compatibility,
         None,
+        Some(&meta),
         ctx,
         None,
     )
@@ -1003,9 +1012,11 @@ async fn supersede_outdated_user_copies(
         if tracked_projects.contains(project_id) {
             continue;
         }
-        let Some(copy) = mine.iter().find(|info| {
-            info.provider == Some(*provider) && info.project_id.as_deref() == Some(project_id)
-        }) else {
+        let shipped_package = PackageKey::native(*provider, project_id.clone());
+        let Some(copy) = mine
+            .iter()
+            .find(|info| PackageKey::of(info).as_ref() == Some(&shipped_package))
+        else {
             continue;
         };
         if copy.version_id.as_deref() == Some(version_id.as_str()) {
@@ -1231,6 +1242,7 @@ pub async fn install_enabled_bundle_files(
     taken: bool,
     skip_compatibility: bool,
     progress: Option<&GroupedProgressSession>,
+    meta: Option<&DownloadMeta>,
     ctx: &ContentCtx,
     deadline: Option<Instant>,
 ) -> ContentResult<Vec<String>> {
@@ -1281,6 +1293,7 @@ pub async fn install_enabled_bundle_files(
         &bundle_name,
         skip_compatibility,
         progress,
+        meta,
         ctx,
         deadline,
     )
@@ -1298,12 +1311,14 @@ pub async fn install_enabled_bundle_files(
     Ok(installed)
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn install_bundle_files(
     to_install: Vec<BundleFile>,
     cluster_id: i64,
     bundle_name: &str,
     skip_compatibility: bool,
     progress: Option<&GroupedProgressSession>,
+    meta: Option<&DownloadMeta>,
     ctx: &ContentCtx,
     deadline: Option<Instant>,
 ) -> Vec<(BundleFile, ContentResult<String>)> {
@@ -1319,13 +1334,14 @@ pub(crate) async fn install_bundle_files(
     let Some(deadline) = deadline else {
         return futures_util::stream::iter(to_install.into_iter().map(|file| async move {
             let child = file_child(&file, progress);
-            prefetch_until(&file, child.as_ref(), None, ctx).await;
+            prefetch_until(&file, child.as_ref(), None, meta, ctx).await;
             let result = link_file(
                 &file,
                 cluster_id,
                 bundle_name,
                 skip_compatibility,
                 child,
+                meta,
                 ctx,
             )
             .await;
@@ -1338,7 +1354,7 @@ pub(crate) async fn install_bundle_files(
 
     let fetched = futures_util::future::join_all(to_install.into_iter().map(|file| async move {
         let child = file_child(&file, progress);
-        let fetched = prefetch_until(&file, child.as_ref(), Some(deadline), ctx).await;
+        let fetched = prefetch_until(&file, child.as_ref(), Some(deadline), meta, ctx).await;
         (file, child, fetched)
     }))
     .await;
@@ -1367,8 +1383,16 @@ pub(crate) async fn install_bundle_files(
         Some((file, child))
     }))
     .map(|(file, child)| async move {
-        let result =
-            link_file(&file, cluster_id, bundle_name, skip_compatibility, child, ctx).await;
+        let result = link_file(
+            &file,
+            cluster_id,
+            bundle_name,
+            skip_compatibility,
+            child,
+            meta,
+            ctx,
+        )
+        .await;
         (file, result)
     })
     .buffer_unordered(BUNDLE_INSTALL_CONCURRENCY)
@@ -1397,6 +1421,7 @@ async fn link_file(
     bundle_name: &str,
     skip_compatibility: bool,
     child: Option<GroupedProgressChild>,
+    meta: Option<&DownloadMeta>,
     ctx: &ContentCtx,
 ) -> ContentResult<String> {
     let result = install_package_from_bundle(
@@ -1406,6 +1431,7 @@ async fn link_file(
         skip_compatibility,
         false,
         child.as_ref(),
+        meta,
         ctx,
     )
     .await;
@@ -1417,7 +1443,7 @@ async fn link_file(
 }
 
 pub(crate) struct PresentContent {
-    projects: std::collections::HashSet<String>,
+    packages: std::collections::HashSet<PackageKey>,
     hashes: std::collections::HashSet<String>,
     tracked_ids: std::collections::HashSet<String>,
 }
@@ -1430,10 +1456,10 @@ impl PresentContent {
             tracked.iter().map(|row| row.hash.as_str()).collect();
 
         Ok(Self {
-            projects: linked
+            packages: linked
                 .iter()
                 .filter(|info| info.enabled || tracked_hashes.contains(info.hash.as_str()))
-                .filter_map(|info| info.project_id.clone())
+                .filter_map(PackageKey::of)
                 .collect(),
             tracked_ids: tracked
                 .iter()
@@ -1449,7 +1475,13 @@ impl PresentContent {
 
     pub(crate) fn contains(&self, file: &BundleFile) -> bool {
         match &file.kind {
-            BundleFileKind::Managed { project_id, .. } => self.projects.contains(project_id),
+            BundleFileKind::Managed {
+                provider,
+                project_id,
+                ..
+            } => self
+                .packages
+                .contains(&PackageKey::native(*provider, project_id.clone())),
             BundleFileKind::External { file: ext, id, .. } => {
                 self.hashes.contains(&ext.sha1)
                     || id.as_ref().is_some_and(|id| self.tracked_ids.contains(id))
@@ -1780,10 +1812,19 @@ pub async fn install_cluster_bundles(
         deadline => deadline,
     };
     let accepted = accepted_bundles(cluster_id, ctx).await?;
+    let meta = bundles.download_meta(&cluster.mc_version, loader).await;
     for archive in &archives {
         let taken = takes_bundle(archive, &accepted);
         let installed = install_enabled_bundle_files(
-            archive, &archives, cluster_id, taken, true, progress, ctx, deadline,
+            archive,
+            &archives,
+            cluster_id,
+            taken,
+            true,
+            progress,
+            Some(&meta),
+            ctx,
+            deadline,
         )
         .await?;
         tracing::info!(

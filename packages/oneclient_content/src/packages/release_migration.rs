@@ -951,6 +951,7 @@ pub async fn process_waitlist(
                 display_version: String::new(),
                 published_at: None,
                 enabled: row.enabled != 0,
+                bridged: None,
             });
         }
         if candidates.is_empty() {
@@ -1090,6 +1091,7 @@ pub async fn apply_release_migration_dependency(
         true,
         false,
         child,
+        None,
         ctx,
     )
     .await?;
@@ -1129,6 +1131,7 @@ pub async fn apply_release_migration_package(
         true,
         false,
         child,
+        None,
         ctx,
     )
     .await?;

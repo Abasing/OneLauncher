@@ -781,6 +781,7 @@ mod tests {
             targets: Vec::new(),
             added_at: None,
             seen_status: oneclient_core::SeenStatus::Seen,
+            bridged: None,
         }
     }
 
