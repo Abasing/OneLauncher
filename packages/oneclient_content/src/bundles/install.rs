@@ -376,7 +376,7 @@ pub async fn apply_bundle_overrides(
                     }
                 }
             }
-            OverrideType::Enabled | OverrideType::Pinned => {
+            OverrideType::Enabled => {
                 missing |= copies.is_empty();
                 for row in copies.iter().filter(|row| row.enabled == 0) {
                     if let Err(err) =
@@ -386,6 +386,9 @@ pub async fn apply_bundle_overrides(
                     }
                 }
             }
+            // A pinned copy sits at the version the user chose on purpose, so
+            // the sweep neither moves it nor reports it missing
+            OverrideType::Pinned => {}
         }
     }
     Ok(missing)
