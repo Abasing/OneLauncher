@@ -386,6 +386,9 @@ pub async fn apply_bundle_overrides(
                     }
                 }
             }
+            // A pinned copy sits at the version the user chose on purpose, so
+            // the sweep neither moves it nor reports it missing
+            OverrideType::Pinned => {}
         }
     }
     Ok(missing)
