@@ -393,7 +393,7 @@ pub async fn apply_bundle_overrides(
 
 pub fn effective_enabled(file: &BundleFile, user_override: Option<OverrideType>) -> bool {
     match user_override {
-        Some(OverrideType::Removed | OverrideType::Disabled) => false,
+        Some(OverrideType::Removed | OverrideType::Disabled | OverrideType::Pinned) => false,
         Some(OverrideType::Enabled) => true,
         None => file.enabled,
     }
@@ -424,7 +424,10 @@ pub(crate) fn find_user_suppression(
     for row in overrides.iter().filter(|o| o.package_id == package_id) {
         match OverrideType::parse(&row.override_type) {
             Some(OverrideType::Removed) => return Some(OverrideType::Removed),
-            Some(OverrideType::Disabled) => found = Some(OverrideType::Disabled),
+            Some(OverrideType::Pinned) => found = Some(OverrideType::Pinned),
+            Some(OverrideType::Disabled) => {
+                found = found.or(Some(OverrideType::Disabled));
+            }
             Some(OverrideType::Enabled) | None => {}
         }
     }
@@ -562,7 +565,7 @@ pub async fn install_package_from_bundle(
     Ok(hash)
 }
 
-async fn resolve_bundle_version(
+pub(crate) async fn resolve_bundle_version(
     provider: ProviderId,
     project_id: &str,
     version_id: &str,
@@ -708,7 +711,7 @@ pub async fn install_bundle(
 /// bundle the file has since left still counts
 pub(crate) fn disable_was_deliberate(suppression: Option<OverrideType>) -> bool {
     match suppression {
-        Some(OverrideType::Removed | OverrideType::Disabled) => true,
+        Some(OverrideType::Removed | OverrideType::Disabled | OverrideType::Pinned) => true,
         Some(OverrideType::Enabled) | None => false,
     }
 }
