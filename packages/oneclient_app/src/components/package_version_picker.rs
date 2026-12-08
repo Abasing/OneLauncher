@@ -128,6 +128,9 @@ impl Component for PackageVersionPicker {
                         latest_version_name: label.clone(),
                         display_name: picker.name.clone(),
                         skipped: false,
+                        // The picker applies the version the user chose, not an
+                        // automatic game-version retarget
+                        retarget: false,
                     },
                     picker.bundle_name.clone(),
                     picker.bundle_version_id.clone(),
