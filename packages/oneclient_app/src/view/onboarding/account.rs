@@ -4,7 +4,8 @@ use oneclient_auth::MinecraftAccount;
 
 use crate::components::{Avatar, Button, Icon, IconType, TextInput, use_microsoft_login};
 use crate::hooks::{
-    AddOfflineAccountKeys, try_default_account, use_add_offline_account, use_current_account,
+    AddOfflineAccountKeys, has_migration_data, try_default_account, use_add_offline_account,
+    use_current_account, use_migration,
 };
 use crate::i18n::{t, tf};
 use crate::routes::Route;
@@ -20,6 +21,12 @@ impl Component for OnboardingAccount {
     fn render(&self) -> impl IntoElement {
         let account_query = use_current_account();
         let msa = use_microsoft_login();
+        let migration_query = use_migration();
+        let back = if has_migration_data(&migration_query) {
+            Route::OnboardingMigration {}
+        } else {
+            Route::OnboardingTerms {}
+        };
 
         let account = try_default_account(&account_query);
         let has_account = account.is_some();
@@ -52,7 +59,7 @@ impl Component for OnboardingAccount {
             onboarding_illustration(IconType::OnboardingAccount),
             content,
             onboarding_nav(
-                Some(Route::OnboardingLanguage {}),
+                Some(back),
                 Route::OnboardingBundlePicker {},
                 has_account,
             ),
