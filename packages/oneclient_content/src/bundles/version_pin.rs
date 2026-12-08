@@ -142,7 +142,13 @@ pub async fn switch_bundle_package_version(
     let artifact =
         PackageStore::download_and_cache(provider, &project, &version, false, child, ctx).await?;
     crate::packages::updates::install_new_dependencies(
-        provider, cluster_id, &project, &version, ctx,
+        provider,
+        cluster_id,
+        &project,
+        &version,
+        Some(&artifact.hash),
+        child,
+        ctx,
     )
     .await;
 
