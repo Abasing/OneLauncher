@@ -2726,7 +2726,7 @@ async fn clear_disabled_mod_files(
     };
 
     for name in disabled_mod_names(&linked).difference(spared) {
-        let path = mods_dir.join(&name);
+        let path = mods_dir.join(name);
         if polyio::symlink_metadata(&path).await.is_err() {
             continue;
         }
