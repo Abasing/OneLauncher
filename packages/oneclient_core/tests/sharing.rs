@@ -13,6 +13,12 @@ use oneclient_core::sharing::{
     fetch_share_into, link_import, owner_status, share_cluster, share_settings_only, stop_sharing,
 };
 
+// Every async case here shares one data dir (the paths override wins once per
+// test binary) and cluster ids restart at 1 in every case's own database, so
+// concurrent cases collide on cluster-id-keyed files like the published share
+// copy. Serialize them the way the bisect suite does.
+static TEST_OPS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 fn jar(tag: &str) -> Vec<u8> {
     let mut bytes = b"PK\x05\x06".to_vec();
     bytes.extend([0; 16]);
@@ -100,6 +106,7 @@ fn codes_serialize_as_plain_strings() {
 
 #[tokio::test]
 async fn the_local_store_publishes_updates_and_revokes() {
+    let _ops = TEST_OPS.lock().await;
     let scratch = polyio::testing::ScratchDir::new("share-local-store");
     let store = LocalShareStore::new(scratch.path().join("store"));
     let payload = scratch.path().join("a.mrpack");
@@ -139,6 +146,7 @@ async fn the_local_store_publishes_updates_and_revokes() {
 
 #[tokio::test]
 async fn the_local_store_refuses_oversized_payloads() {
+    let _ops = TEST_OPS.lock().await;
     let scratch = polyio::testing::ScratchDir::new("share-too-large");
     let store = LocalShareStore::new(scratch.path().join("store"));
     let payload = scratch.path().join("a.mrpack");
@@ -151,6 +159,7 @@ async fn the_local_store_refuses_oversized_payloads() {
 
 #[tokio::test]
 async fn fetching_an_unknown_or_malformed_code_fails_cleanly() {
+    let _ops = TEST_OPS.lock().await;
     let scratch = polyio::testing::ScratchDir::new("share-unknown");
     let store = LocalShareStore::new(scratch.path().join("store"));
     let dir = scratch.path().join("incoming");
@@ -166,6 +175,7 @@ async fn fetching_an_unknown_or_malformed_code_fails_cleanly() {
 
 #[tokio::test]
 async fn a_tampered_share_is_not_imported() {
+    let _ops = TEST_OPS.lock().await;
     let state = oneclient_core::dev::ephemeral_state().await.unwrap();
     let global = state.settings.read().global_game_settings.clone();
     let mut options = CreateClusterOptions::new("Tamper", "1.21.1", GameLoader::Fabric)
@@ -207,6 +217,7 @@ async fn a_tampered_share_is_not_imported() {
 
 #[tokio::test]
 async fn a_shared_code_imports_with_mods_and_settings() {
+    let _ops = TEST_OPS.lock().await;
     let state = oneclient_core::dev::ephemeral_state().await.unwrap();
     let global = state.settings.read().global_game_settings.clone();
     let ctx = state.services.content();
@@ -320,6 +331,7 @@ async fn a_shared_code_imports_with_mods_and_settings() {
 
 #[tokio::test]
 async fn settings_stay_home_unless_asked_for() {
+    let _ops = TEST_OPS.lock().await;
     let state = oneclient_core::dev::ephemeral_state().await.unwrap();
     let global = state.settings.read().global_game_settings.clone();
     let mut options = CreateClusterOptions::new("No Settings", "1.21.1", GameLoader::Fabric)
@@ -362,6 +374,7 @@ async fn settings_stay_home_unless_asked_for() {
 
 #[tokio::test]
 async fn unchecked_content_types_stay_out_of_the_file() {
+    let _ops = TEST_OPS.lock().await;
     let state = oneclient_core::dev::ephemeral_state().await.unwrap();
     let global = state.settings.read().global_game_settings.clone();
     let ctx = state.services.content();
@@ -423,6 +436,7 @@ async fn unchecked_content_types_stay_out_of_the_file() {
 
 #[tokio::test]
 async fn a_linked_import_follows_the_owners_updates() {
+    let _ops = TEST_OPS.lock().await;
     let state = oneclient_core::dev::ephemeral_state().await.unwrap();
     let global = state.settings.read().global_game_settings.clone();
     let ctx = state.services.content();
