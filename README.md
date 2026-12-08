@@ -22,13 +22,30 @@ as well as [Polyfrost's GitHub releases](https://github.com/Polyfrost/OneLaunche
 |------------------|-------------------------------|---------------------------------------------------------|
 | Installer 🔄      | DMG 🔄                        | AppImage 🔄                                             |
 |                  | App Bundle 🔄                 | DEB                                                     |
-|                  |                               | RPM                                                     |
+|                  | Homebrew 🔄                   | RPM                                                     |
 |                  |                               | *[RPM (COPR)](https://copr.fedorainfracloud.org/coprs/polyfrost/OneClient/) 🔄 |
 |                  |                               | [AUR](https://aur.archlinux.org/packages/oneclient-bin)|
 |                  |                               | Flatpak|
 
 > 🔄 = Has support for autoupdating built-in
 
+<details>
+
+<summary><h3>Homebrew Installation</h3></summary>
+
+1. First, tap the repository:
+```
+brew tap abasing/onelauncher https://github.com/Abasing/OneLauncher
+```
+2. Trust the tap (needed on Homebrew 7 and newer):
+```
+brew trust --tap abasing/onelauncher
+```
+3. You can then install the cask:
+```
+brew install --cask oneclient
+```
+</details>
 <details>
 
 <summary><h3>Flatpak Installation</h3></summary>
@@ -78,6 +95,11 @@ cargo run -p oneclient_app
 # Build a release binary
 cargo build -p oneclient_app --release
 ```
+
+Game sandboxing uses [`modrinth-sandbox`](https://github.com/modrinth/code/tree/main/packages/modrinth-sandbox),
+which builds a small Java agent with Gradle. Building needs JDK 17+ and network access
+for that step. On Linux it also links `libseccomp` (`libseccomp-dev` on Debian/Ubuntu),
+and running a sandboxed game needs `bubblewrap`.
 
 
 ### Packaging / Releasing
