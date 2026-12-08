@@ -10,11 +10,9 @@ authors = [
 ]
 documentation = "https://github.com/Abasing/OneLauncher"
 edition = "2024"
-homepage = "https://github.com/Abasing/OneLauncher"
 license = "GPL-3.0-only"
 readme = "README.md"
 repository = "https://github.com/Abasing/OneLauncher"
-rust-version = "1.97"
 version = "2.14.1"
 
 [workspace.dependencies]
@@ -35,6 +33,7 @@ oneclient_polyplus = {path = "./packages/oneclient_polyplus"}
 polyio = {path = "./packages/polyio"}
 
 # core (extra)
+modrinth-sandbox = {git = "https://github.com/modrinth/code", rev = "b3d458164d081a069ea86ab615e6383de1baf743"}
 discord-rich-presence = {version = "=1.1.0"}
 interfrost = {version = "=1.5.0"}
 
@@ -50,7 +49,6 @@ sentry = {version = "=0.49.3", default-features = false, features = [
 ]}
 sentry-tracing = {version = "=0.49.3"}
 tracing = {version = "=0.1.44"}
-tracing-futures = {version = "=0.2.5"}
 tracing-subscriber = {version = "=0.3.23", features = ["env-filter", "fmt", "ansi", "json", "parking_lot", "registry"]}
 
 # database
@@ -69,7 +67,6 @@ sqlx = {version = "=0.9.0", default-features = false, features = [
 # async
 astral-tokio-tar = {version = "=0.7.0"}
 async-compression = {version = "=0.4.48", features = ["tokio", "gzip"]}
-async-stream = {version = "=0.3.6"}
 async-tempfile = {version = "=0.8.0", features = ["uuid"]}
 async-trait = {version = "=0.1.92"}
 async_zip = {version = "=0.0.19", features = ["tracing", "chrono", "tokio", "tokio-fs", "deflate", "deflate64"]}
@@ -90,15 +87,13 @@ reqwest = {version = "=0.13.5", default-features = false, features = [
   "system-proxy",
 ]}
 reqwest-websocket = {version = "=0.6.0"}
-tokio = {version = "=1.53.1", features = ["full"]}
+tokio = {version = "=1.54.1", features = ["full"]}
 tokio-stream = {version = "=0.1.19", features = ["full"]}
 tokio-util = {version = "=0.7.19", features = ["full"]}
 
 # crypto (content hashing)
-byteorder = {version = "=1.5.0"}
 digest = {version = "=0.11.3"}
 md-5 = {version = "=0.11.0", default-features = false}
-p256 = {version = "=0.14.0", features = ["ecdsa", "pkcs8"]}
 sha1 = {version = "=0.11.0", default-features = false}
 sha2 = {version = "=0.11.0", default-features = false}
 
@@ -116,7 +111,7 @@ htmd = {version = "=0.5.5"}
 indicatif = {version = "=0.18.6", features = ["tokio"]}
 inventory = {version = "=0.3.25"}
 junction = {version = "=2.1.0"}
-libc = {version = "=0.2.189"}
+libc = {version = "=0.2.191"}
 notify = {version = "=8.2.0"}
 open = {version = "=5.4.4", features = ["shellexecute-on-windows"]}
 parking_lot = {version = "=0.12.5"}
@@ -127,7 +122,7 @@ rfd = {version = "=0.17.2"}
 rust-embed = {version = "=8.12.0", features = ["include-exclude", "compression", "debug-embed"]}
 sanitize-filename = {version = "=0.6.0"}
 serde = {version = "=1.0.229"}
-serde_json = {version = "=1.0.151"}
+serde_json = {version = "=1.0.154"}
 serde_repr = {version = "=0.1.21"}
 sys-locale = {version = "=0.3.2"}
 sysinfo = {version = "=0.39.6"}
@@ -135,7 +130,7 @@ toml = {version = "=1.1.6", default-features = false, features = ["parse", "serd
 trash = {version = "=5.2.9"}
 percent-encoding = {version = "=2.3.2"}
 url = {version = "=2.5.8", features = ["serde"]}
-uuid = {version = "=1.26.1", features = ["serde", "v4"]}
+uuid = {version = "=1.28.0", features = ["serde", "v4"]}
 windows-sys = {version = "=0.61.2", features = ["Win32_Foundation", "Win32_Storage_FileSystem"]}
 
 # util (codegen/macro)
@@ -206,21 +201,21 @@ lto = false
 strip = false
 
 [patch.crates-io]
-freya = { git = "https://github.com/Polyfrost/freya", rev = "0e3be5025b075c815d988633ce3be36962cb3ec8" }
-freya-android = { git = "https://github.com/Polyfrost/freya", rev = "0e3be5025b075c815d988633ce3be36962cb3ec8" }
-freya-animation = { git = "https://github.com/Polyfrost/freya", rev = "0e3be5025b075c815d988633ce3be36962cb3ec8" }
-freya-borderless-plugin = { git = "https://github.com/Polyfrost/freya", rev = "0e3be5025b075c815d988633ce3be36962cb3ec8" }
-freya-clipboard = { git = "https://github.com/Polyfrost/freya", rev = "0e3be5025b075c815d988633ce3be36962cb3ec8" }
-freya-components = { git = "https://github.com/Polyfrost/freya", rev = "0e3be5025b075c815d988633ce3be36962cb3ec8" }
-freya-core = { git = "https://github.com/Polyfrost/freya", rev = "0e3be5025b075c815d988633ce3be36962cb3ec8" }
-freya-edit = { git = "https://github.com/Polyfrost/freya", rev = "0e3be5025b075c815d988633ce3be36962cb3ec8" }
-freya-engine = { git = "https://github.com/Polyfrost/freya", rev = "0e3be5025b075c815d988633ce3be36962cb3ec8" }
-freya-markdown = { git = "https://github.com/Polyfrost/freya", rev = "0e3be5025b075c815d988633ce3be36962cb3ec8" }
-freya-metrics-plugin = { git = "https://github.com/Polyfrost/freya", rev = "0e3be5025b075c815d988633ce3be36962cb3ec8" }
-freya-query = { git = "https://github.com/Polyfrost/freya", rev = "0e3be5025b075c815d988633ce3be36962cb3ec8" }
-freya-radio = { git = "https://github.com/Polyfrost/freya", rev = "0e3be5025b075c815d988633ce3be36962cb3ec8" }
-freya-router = { git = "https://github.com/Polyfrost/freya", rev = "0e3be5025b075c815d988633ce3be36962cb3ec8" }
-freya-router-macro = { git = "https://github.com/Polyfrost/freya", rev = "0e3be5025b075c815d988633ce3be36962cb3ec8" }
-freya-sdk = { git = "https://github.com/Polyfrost/freya", rev = "0e3be5025b075c815d988633ce3be36962cb3ec8" }
-freya-testing = { git = "https://github.com/Polyfrost/freya", rev = "0e3be5025b075c815d988633ce3be36962cb3ec8" }
-freya-winit = { git = "https://github.com/Polyfrost/freya", rev = "0e3be5025b075c815d988633ce3be36962cb3ec8" }
+freya = { git = "https://github.com/Abasing/freya", rev = "5b2a0064db9ee4bb1cda65f8b46d048b485f1b91" }
+freya-android = { git = "https://github.com/Abasing/freya", rev = "5b2a0064db9ee4bb1cda65f8b46d048b485f1b91" }
+freya-animation = { git = "https://github.com/Abasing/freya", rev = "5b2a0064db9ee4bb1cda65f8b46d048b485f1b91" }
+freya-borderless-plugin = { git = "https://github.com/Abasing/freya", rev = "5b2a0064db9ee4bb1cda65f8b46d048b485f1b91" }
+freya-clipboard = { git = "https://github.com/Abasing/freya", rev = "5b2a0064db9ee4bb1cda65f8b46d048b485f1b91" }
+freya-components = { git = "https://github.com/Abasing/freya", rev = "5b2a0064db9ee4bb1cda65f8b46d048b485f1b91" }
+freya-core = { git = "https://github.com/Abasing/freya", rev = "5b2a0064db9ee4bb1cda65f8b46d048b485f1b91" }
+freya-edit = { git = "https://github.com/Abasing/freya", rev = "5b2a0064db9ee4bb1cda65f8b46d048b485f1b91" }
+freya-engine = { git = "https://github.com/Abasing/freya", rev = "5b2a0064db9ee4bb1cda65f8b46d048b485f1b91" }
+freya-markdown = { git = "https://github.com/Abasing/freya", rev = "5b2a0064db9ee4bb1cda65f8b46d048b485f1b91" }
+freya-metrics-plugin = { git = "https://github.com/Abasing/freya", rev = "5b2a0064db9ee4bb1cda65f8b46d048b485f1b91" }
+freya-query = { git = "https://github.com/Abasing/freya", rev = "5b2a0064db9ee4bb1cda65f8b46d048b485f1b91" }
+freya-radio = { git = "https://github.com/Abasing/freya", rev = "5b2a0064db9ee4bb1cda65f8b46d048b485f1b91" }
+freya-router = { git = "https://github.com/Abasing/freya", rev = "5b2a0064db9ee4bb1cda65f8b46d048b485f1b91" }
+freya-router-macro = { git = "https://github.com/Abasing/freya", rev = "5b2a0064db9ee4bb1cda65f8b46d048b485f1b91" }
+freya-sdk = { git = "https://github.com/Abasing/freya", rev = "5b2a0064db9ee4bb1cda65f8b46d048b485f1b91" }
+freya-testing = { git = "https://github.com/Abasing/freya", rev = "5b2a0064db9ee4bb1cda65f8b46d048b485f1b91" }
+freya-winit = { git = "https://github.com/Abasing/freya", rev = "5b2a0064db9ee4bb1cda65f8b46d048b485f1b91" }

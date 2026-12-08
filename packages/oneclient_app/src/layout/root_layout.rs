@@ -1,8 +1,10 @@
 use freya::prelude::*;
 use freya::router::*;
+use oneclient_core::settings::AppIcon;
 
 use crate::components::{
-    AccountSwitcher, BlockedDownloadsPopup, BundleChoicesPopup, ClusterUpdatePopup, ControlCenter,
+    AccountSwitcher, BlockedDownloadsPopup, BundleChoicesPopup, BundleUpdateConfirmPopup,
+    ClusterUpdatePopup, ControlCenter,
     FlaggedInstallPopup, GenericPromptOverlay, IncompatibleInstallPopup, InviteJoinPopup, JavaPromptOverlay,
     MicrosoftJavaPromptOverlay,
     ModpackConfirmPopup, NotificationCenter, OptionalModsPopup, PackageUpdatePopup,
@@ -55,6 +57,7 @@ impl Component for RootLayout {
             .child(ClusterUpdatePopup)
             .child(OptionalModsPopup)
             .child(BundleChoicesPopup)
+            .child(BundleUpdateConfirmPopup)
             .child(BlockedDownloadsPopup)
             .child(ModpackConfirmPopup)
             .child(UnpublishedImportPopup)
@@ -67,7 +70,28 @@ impl Component for RootLayout {
             .child(TooltipHost)
             .child(SplashCurtain)
             .child(AnimationClockDriver)
+            .child(AppIconDriver)
             .child(HomeArtPrefetch)
             .child(PendingLaunchDriver)
+    }
+}
+
+#[derive(PartialEq)]
+struct AppIconDriver;
+
+impl Component for AppIconDriver {
+    fn render(&self) -> impl IntoElement {
+        let icon = crate::hooks::use_settings_snapshot().settings.app_icon;
+        let mut ready = use_state(|| false);
+        use_side_effect_with_deps(&icon, move |&icon| {
+            if !*ready.peek() {
+                ready.set(true);
+                if !cfg!(target_os = "macos") || icon == AppIcon::Light {
+                    return;
+                }
+            }
+            crate::platform::apply_app_icon(icon);
+        });
+        rect()
     }
 }
