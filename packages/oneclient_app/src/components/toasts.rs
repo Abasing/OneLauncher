@@ -90,8 +90,8 @@ impl Component for Toasts {
             .collect();
 
         // Notices that left the inbox stay mounted long enough to slide out
-        let mut exiting = use_state(|| Vec::<ExitingToast>::new());
-        let mut shown = use_state(|| Vec::<InboxEntry>::new());
+        let mut exiting = use_state(Vec::<ExitingToast>::new);
+        let mut shown = use_state(Vec::<InboxEntry>::new);
         {
             let mut next = exiting.read().clone();
             let mut pushed = false;
@@ -113,7 +113,7 @@ impl Component for Toasts {
                 exiting.set(next);
             }
             if pushed {
-                let mut exiting_state = exiting.clone();
+                let mut exiting_state = exiting;
                 spawn(async move {
                     tokio::time::sleep(std::time::Duration::from_millis(EXIT_MS + 20)).await;
                     let mut kept = exiting_state.read().clone();
