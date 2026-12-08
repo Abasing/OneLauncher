@@ -377,7 +377,7 @@ pub async fn apply_bundle_overrides(
                     }
                 }
             }
-            OverrideType::Enabled => {
+            OverrideType::Enabled | OverrideType::Pinned => {
                 missing |= copies.is_empty();
                 for row in copies.iter().filter(|row| row.enabled == 0) {
                     if let Err(err) =
