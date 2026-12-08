@@ -58,8 +58,9 @@ pub use migration::launchers::{
     screen_instances as screen_external_instances, screen_modpack_file, sweep_instance_archives,
 };
 pub use migration::{
-    ImportTarget, MigrationDetection, MigrationSource, SourceInstance, detect as detect_migration,
-    import_game_dir as import_migration_game_dir, vanilla::pack_files as vanilla_pack_files,
+    ExistingFiles, ImportReport, ImportTarget, MigrationDetection, MigrationSource, SourceInstance,
+    detect as detect_migration, import_game_dir as import_migration_game_dir,
+    vanilla::pack_files as vanilla_pack_files,
 };
 pub use oneclient_cluster::logs::{
     LogFileInfo, LogKind, LogLevel, LogLine, LogTrim, LogsError, MclogsUploadResponse, ReadOptions,

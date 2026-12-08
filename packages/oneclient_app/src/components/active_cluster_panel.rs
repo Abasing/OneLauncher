@@ -11,6 +11,7 @@ use crate::hooks::{
     use_launcher, use_settings_snapshot, use_version_metadata,
 };
 use crate::i18n::t;
+use crate::keyboard_shortcuts::launch_hint;
 use crate::routes::Route;
 use crate::theme::{colors, text_size};
 use crate::utils::sort_clusters_for_home_pinned;
@@ -168,6 +169,7 @@ fn launch_button(
             }
         })
         .text(label)
+        .maybe_child(launch_hint().filter(|_| enabled))
 }
 
 fn cluster_settings_button(cluster_id: i64) -> impl IntoElement {
