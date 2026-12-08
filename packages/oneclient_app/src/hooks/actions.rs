@@ -2501,6 +2501,7 @@ impl Actions {
         let mut changed = false;
         let mut incomplete = !synced;
         let mut failures = Vec::new();
+        let mut applied = Vec::new();
         let started = Instant::now();
         let budget_left =
             || (!manual).then(|| BUNDLE_APPLY_BUDGET.saturating_sub(started.elapsed()));
@@ -2524,6 +2525,25 @@ impl Actions {
                     if synced && result.settled() {
                         self.record_bundle_checks([cluster_id]);
                     }
+
+                    applied.extend(
+                        result
+                            .updates_applied
+                            .iter()
+                            .map(|update| update.new_file.display_name()),
+                    );
+                    applied.extend(
+                        result
+                            .additions_applied
+                            .iter()
+                            .map(|addition| addition.new_file.display_name()),
+                    );
+                    applied.extend(
+                        result
+                            .removals_applied
+                            .iter()
+                            .filter_map(|removal| removal.display_name.clone()),
+                    );
 
                     changed |= !result.updates_applied.is_empty()
                         || !result.additions_applied.is_empty()
@@ -2577,7 +2597,7 @@ impl Actions {
         if failures.is_empty() {
             if manual && changed {
                 self.notify(t("oneclient.actions.update_check.bundles_updated.title"))
-                    .body(t("oneclient.actions.update_check.bundles_updated.body"))
+                    .body(bundle_updated_body(&applied))
                     .send();
             }
             return Some(UpdateCheck {
@@ -3680,6 +3700,25 @@ fn path_summary(paths: &[String]) -> String {
         listed
     }
 }
+
+/// The body of the "Mods updated" notification: the mods that changed
+fn bundle_updated_body(applied: &[String]) -> String {
+    if applied.is_empty() {
+        return t("oneclient.actions.update_check.bundles_updated.body").to_string();
+    }
+
+    let mut seen = std::collections::HashSet::new();
+    let names: Vec<String> = applied
+        .iter()
+        .filter(|name| seen.insert((*name).clone()))
+        .cloned()
+        .collect();
+    tf(
+        "oneclient.actions.update_check.bundles_updated.named",
+        &[&path_summary(&names)],
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3707,6 +3746,28 @@ mod tests {
             plan_launch_updates(PackageUpdateMode::Skip, vec![update("a")]),
             LaunchUpdatePlan::Nothing,
         );
+    }
+
+    #[test]
+    fn the_updated_notification_names_the_changed_mods() {
+        assert_eq!(
+            bundle_updated_body(&[]),
+            t("oneclient.actions.update_check.bundles_updated.body")
+        );
+
+        let named = bundle_updated_body(&[
+            "Sodium".into(),
+            "Sodium".into(),
+            "Lithium".into(),
+            "Phosphor".into(),
+            "Ferrite Core".into(),
+            "Iris".into(),
+            "Indium".into(),
+            "LambdaBetterGrass".into(),
+        ]);
+        assert!(named.starts_with("Updated: "), "{named}");
+        assert!(named.contains("Sodium"), "{named}");
+        assert!(named.ends_with("and 1 more"), "{named}");
     }
 
     #[test]

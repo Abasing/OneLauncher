@@ -287,6 +287,7 @@
   "oneclient.actions.tos_accepted.body": "Thanks. OneClient Abasing Edition reconnects to Polyfrost services the next time you start it.",
   "oneclient.actions.tos_accepted.title": "Restart to finish",
   "oneclient.actions.update_check.bundles_updated.body": "This instance's bundled mods were updated.",
+  "oneclient.actions.update_check.bundles_updated.named": "Updated: %s",
   "oneclient.actions.update_check.bundles_updated.title": "Mods updated",
   "oneclient.actions.update_check.busy.body": "This instance is being updated. Try again once that's done.",
   "oneclient.actions.update_check.busy.title": "Wait for the update check to finish",
