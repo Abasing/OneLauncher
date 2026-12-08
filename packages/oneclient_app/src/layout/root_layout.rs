@@ -3,7 +3,8 @@ use freya::router::*;
 use oneclient_core::settings::AppIcon;
 
 use crate::components::{
-    AccountSwitcher, BlockedDownloadsPopup, BundleChoicesPopup, ClusterUpdatePopup, ControlCenter,
+    AccountSwitcher, BlockedDownloadsPopup, BundleChoicesPopup, BundleUpdateConfirmPopup,
+    ClusterUpdatePopup, ControlCenter,
     FlaggedInstallPopup, GenericPromptOverlay, IncompatibleInstallPopup, InviteJoinPopup, JavaPromptOverlay,
     MicrosoftJavaPromptOverlay,
     ModpackConfirmPopup, NotificationCenter, OptionalModsPopup, PackageUpdatePopup,
@@ -56,6 +57,7 @@ impl Component for RootLayout {
             .child(ClusterUpdatePopup)
             .child(OptionalModsPopup)
             .child(BundleChoicesPopup)
+            .child(BundleUpdateConfirmPopup)
             .child(BlockedDownloadsPopup)
             .child(ModpackConfirmPopup)
             .child(UnpublishedImportPopup)

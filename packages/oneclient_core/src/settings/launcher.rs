@@ -121,6 +121,7 @@ pub struct LauncherSettings {
     pub custom_meta_url_base: Option<String>,
     pub custom_plus_endpoint: Option<String>,
     pub nightly_bundles: bool,
+    pub confirm_bundle_updates: bool,
     pub data_dir: Option<PathBuf>,
     pub previous_data_dir: Option<PathBuf>,
 }
@@ -201,6 +202,7 @@ impl Default for LauncherSettings {
             custom_meta_url_base: None,
             custom_plus_endpoint: None,
             nightly_bundles: false,
+            confirm_bundle_updates: true,
             data_dir: None,
             previous_data_dir: None,
         }
