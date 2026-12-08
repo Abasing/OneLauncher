@@ -33,6 +33,7 @@ oneclient_polyplus = {path = "./packages/oneclient_polyplus"}
 polyio = {path = "./packages/polyio"}
 
 # core (extra)
+modrinth-sandbox = {git = "https://github.com/modrinth/code", rev = "b3d458164d081a069ea86ab615e6383de1baf743"}
 discord-rich-presence = {version = "=1.1.0"}
 interfrost = {version = "=1.5.0"}
 
@@ -86,7 +87,7 @@ reqwest = {version = "=0.13.5", default-features = false, features = [
   "system-proxy",
 ]}
 reqwest-websocket = {version = "=0.6.0"}
-tokio = {version = "=1.53.1", features = ["full"]}
+tokio = {version = "=1.54.1", features = ["full"]}
 tokio-stream = {version = "=0.1.19", features = ["full"]}
 tokio-util = {version = "=0.7.19", features = ["full"]}
 
@@ -110,7 +111,7 @@ htmd = {version = "=0.5.5"}
 indicatif = {version = "=0.18.6", features = ["tokio"]}
 inventory = {version = "=0.3.25"}
 junction = {version = "=2.1.0"}
-libc = {version = "=0.2.189"}
+libc = {version = "=0.2.191"}
 notify = {version = "=8.2.0"}
 open = {version = "=5.4.4", features = ["shellexecute-on-windows"]}
 parking_lot = {version = "=0.12.5"}
@@ -121,7 +122,7 @@ rfd = {version = "=0.17.2"}
 rust-embed = {version = "=8.12.0", features = ["include-exclude", "compression", "debug-embed"]}
 sanitize-filename = {version = "=0.6.0"}
 serde = {version = "=1.0.229"}
-serde_json = {version = "=1.0.151"}
+serde_json = {version = "=1.0.154"}
 serde_repr = {version = "=0.1.21"}
 sys-locale = {version = "=0.3.2"}
 sysinfo = {version = "=0.39.6"}
@@ -129,7 +130,7 @@ toml = {version = "=1.1.6", default-features = false, features = ["parse", "serd
 trash = {version = "=5.2.9"}
 percent-encoding = {version = "=2.3.2"}
 url = {version = "=2.5.8", features = ["serde"]}
-uuid = {version = "=1.26.1", features = ["serde", "v4"]}
+uuid = {version = "=1.28.0", features = ["serde", "v4"]}
 windows-sys = {version = "=0.61.2", features = ["Win32_Foundation", "Win32_Storage_FileSystem"]}
 
 # util (codegen/macro)
@@ -198,3 +199,23 @@ codegen-units = 16
 debug = true
 lto = false
 strip = false
+
+[patch.crates-io]
+freya = { git = "https://github.com/Polyfrost/freya", rev = "50a8dbb637c611fc9813e257a6d18afcf2e7ae12" }
+freya-android = { git = "https://github.com/Polyfrost/freya", rev = "50a8dbb637c611fc9813e257a6d18afcf2e7ae12" }
+freya-animation = { git = "https://github.com/Polyfrost/freya", rev = "50a8dbb637c611fc9813e257a6d18afcf2e7ae12" }
+freya-borderless-plugin = { git = "https://github.com/Polyfrost/freya", rev = "50a8dbb637c611fc9813e257a6d18afcf2e7ae12" }
+freya-clipboard = { git = "https://github.com/Polyfrost/freya", rev = "50a8dbb637c611fc9813e257a6d18afcf2e7ae12" }
+freya-components = { git = "https://github.com/Polyfrost/freya", rev = "50a8dbb637c611fc9813e257a6d18afcf2e7ae12" }
+freya-core = { git = "https://github.com/Polyfrost/freya", rev = "50a8dbb637c611fc9813e257a6d18afcf2e7ae12" }
+freya-edit = { git = "https://github.com/Polyfrost/freya", rev = "50a8dbb637c611fc9813e257a6d18afcf2e7ae12" }
+freya-engine = { git = "https://github.com/Polyfrost/freya", rev = "50a8dbb637c611fc9813e257a6d18afcf2e7ae12" }
+freya-markdown = { git = "https://github.com/Polyfrost/freya", rev = "50a8dbb637c611fc9813e257a6d18afcf2e7ae12" }
+freya-metrics-plugin = { git = "https://github.com/Polyfrost/freya", rev = "50a8dbb637c611fc9813e257a6d18afcf2e7ae12" }
+freya-query = { git = "https://github.com/Polyfrost/freya", rev = "50a8dbb637c611fc9813e257a6d18afcf2e7ae12" }
+freya-radio = { git = "https://github.com/Polyfrost/freya", rev = "50a8dbb637c611fc9813e257a6d18afcf2e7ae12" }
+freya-router = { git = "https://github.com/Polyfrost/freya", rev = "50a8dbb637c611fc9813e257a6d18afcf2e7ae12" }
+freya-router-macro = { git = "https://github.com/Polyfrost/freya", rev = "50a8dbb637c611fc9813e257a6d18afcf2e7ae12" }
+freya-sdk = { git = "https://github.com/Polyfrost/freya", rev = "50a8dbb637c611fc9813e257a6d18afcf2e7ae12" }
+freya-testing = { git = "https://github.com/Polyfrost/freya", rev = "50a8dbb637c611fc9813e257a6d18afcf2e7ae12" }
+freya-winit = { git = "https://github.com/Polyfrost/freya", rev = "50a8dbb637c611fc9813e257a6d18afcf2e7ae12" }

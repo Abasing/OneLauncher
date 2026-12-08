@@ -91,14 +91,30 @@ impl PackageStore {
         child: Option<&GroupedProgressChild>,
         ctx: &ContentCtx,
     ) -> ContentResult<ArtifactRow> {
-        let file = version.primary_file().ok_or(PackageError::NoPrimaryFile)?;
+        let mut file = version
+            .primary_file()
+            .ok_or(PackageError::NoPrimaryFile)?
+            .clone();
+
+        if file.url.trim().is_empty() {
+            let provider = ctx.providers.get(provider_id)?;
+            if let Some(url) = provider
+                .download_url(&project.id, &version.version_id, ctx)
+                .await?
+            {
+                file.url = url;
+            }
+        }
+        if file.url.trim().is_empty() {
+            return Err(PackageError::NoDownloadUrl.into());
+        }
 
         download::download_version_file(
             provider_id,
             &project.id,
             version,
             project.content_type,
-            file,
+            &file,
             force,
             child,
             ctx,
@@ -119,7 +135,15 @@ impl PackageStore {
         ctx: &ContentCtx,
     ) -> ContentResult<(ArtifactRow, LiveSync)> {
         Self::install_to_cluster_recording_link(
-            provider_id, project, version, cluster_id, skip_compatibility, force_download, child, ctx,
+            provider_id,
+            project,
+            version,
+            cluster_id,
+            skip_compatibility,
+            force_download,
+            true,
+            child,
+            ctx,
         )
         .await
         .map(|(artifact, live, _)| (artifact, live))
@@ -136,6 +160,7 @@ impl PackageStore {
         cluster_id: i64,
         skip_compatibility: bool,
         force_download: bool,
+        replace_others: bool,
         child: Option<&GroupedProgressChild>,
         ctx: &ContentCtx,
     ) -> ContentResult<(ArtifactRow, LiveSync, Option<String>)> {
@@ -152,8 +177,10 @@ impl PackageStore {
 
         let (enabled, added_at) = Self::link_artifact_recording_addition(&artifact, &cluster, None, ctx).await?;
 
-        Self::replace_other_versions(cluster_id, provider_id, &project.id, &artifact.hash, ctx)
-            .await?;
+        if replace_others {
+            Self::replace_other_versions(cluster_id, provider_id, &project.id, &artifact.hash, ctx)
+                .await?;
+        }
 
         let live = if enabled {
             link::try_link_materialized(&cluster, &artifact, &artifact.file_name).await
@@ -336,6 +363,10 @@ impl PackageStore {
                 display_version: row.display_version,
                 provider: row.provider.and_then(|p| ProviderId::from_repr(p as u8)),
                 published_at: row.published_at,
+                targets: row
+                    .targets
+                    .and_then(|raw| serde_json::from_str(&raw).ok())
+                    .unwrap_or_default(),
                 added_at: row.added_at,
                 seen_status: SeenStatus::from_repr(row.seen_status).unwrap_or_default(),
             })
@@ -467,6 +498,37 @@ impl PackageStore {
         Ok(())
     }
 
+    pub async fn swap_enabled(
+        cluster_id: i64,
+        enable: &str,
+        disable: &[String],
+        package_id: &str,
+        ctx: &ContentCtx,
+    ) -> ContentResult<bool> {
+        let cluster = Self::get_cluster(cluster_id, ctx).await?;
+        let Some(rows) =
+            artifact_dao::swap_cluster_artifacts(&ctx.db, cluster_id, enable, disable, package_id)
+                .await?
+        else {
+            return Ok(false);
+        };
+
+        for row in rows {
+            let Some(artifact) = artifact_dao::get_artifact_by_hash(&ctx.db, &row.hash).await?
+            else {
+                continue;
+            };
+            if row.enabled != 0 {
+                try_link_materialized(&cluster, &artifact, &row.cluster_file_name).await;
+            } else if let Some(content_type) = ContentType::from_repr(artifact.content_type as u8) {
+                try_unlink_materialized(&cluster, content_type, &row.cluster_file_name, &ctx.db)
+                    .await;
+            }
+        }
+
+        Ok(true)
+    }
+
     /// `target` of `None` means "the opposite of whatever it is now"
     async fn write_artifact_enabled(
         cluster_id: i64,
@@ -539,7 +601,7 @@ impl PackageStore {
         let cluster = Self::get_cluster(cluster_id, ctx).await?;
         let row = store_local_file(path, hash, content_type, &cluster, ctx).await?;
 
-        describe_imports(&[(row.clone(), content_type)], ctx).await;
+        describe_imports(&[(row.clone(), content_type)], &cluster, ctx).await;
         Ok(row)
     }
 
@@ -592,13 +654,17 @@ impl PackageStore {
             }
         }
 
-        describe_imports(&stored, ctx).await;
+        describe_imports(&stored, &cluster, ctx).await;
         Ok(report)
     }
 
-    #[tracing::instrument(level = "debug", skip(artifacts, ctx), fields(files = artifacts.len()))]
-    pub async fn describe_artifacts(artifacts: &[(ArtifactRow, ContentType)], ctx: &ContentCtx) {
-        describe_imports(artifacts, ctx).await;
+    #[tracing::instrument(level = "debug", skip(artifacts, cluster, ctx), fields(files = artifacts.len()))]
+    pub async fn describe_artifacts(
+        artifacts: &[(ArtifactRow, ContentType)],
+        cluster: &ClusterRow,
+        ctx: &ContentCtx,
+    ) {
+        describe_imports(artifacts, cluster, ctx).await;
     }
 
     #[tracing::instrument(level = "debug", skip(ctx, progress))]
@@ -741,7 +807,7 @@ async fn cache_hashed_file(
 ///
 /// Never fails an unidentified mod is still a perfectly good import
 #[tracing::instrument(level = "debug", skip(imports, ctx), fields(files = imports.len()))]
-async fn describe_imports(imports: &[(ArtifactRow, ContentType)], ctx: &ContentCtx) {
+async fn describe_imports(imports: &[(ArtifactRow, ContentType)], cluster: &ClusterRow, ctx: &ContentCtx) {
     let mut unknown = Vec::new();
     for (row, content_type) in imports {
         if !already_described(row, ctx).await {
@@ -768,11 +834,21 @@ async fn describe_imports(imports: &[(ArtifactRow, ContentType)], ctx: &ContentC
 
     for (row, content_type) in unknown {
         if let Some((provider, version)) = found.get(&row.hash) {
-            match record_release(*provider, version, &row.hash, ctx).await {
-                Ok(()) => continue,
-                Err(err) => {
-                    tracing::debug!("could not record a release for {}: {err}", row.file_name);
+            // A hash can identify a project whose matched build has nothing to do
+            // with the cluster the file was dropped into; that jar is a local file
+            // and must not end up under the provider as an installable release
+            if version_matches_cluster(version, content_type, cluster) {
+                match record_release(*provider, version, &row.hash, ctx).await {
+                    Ok(()) => continue,
+                    Err(err) => {
+                        tracing::debug!("could not record a release for {}: {err}", row.file_name);
+                    }
                 }
+            } else {
+                tracing::debug!(
+                    file = row.file_name,
+                    "matched release does not fit the cluster, keeping the file local"
+                );
             }
         }
 
@@ -780,6 +856,30 @@ async fn describe_imports(imports: &[(ArtifactRow, ContentType)], ctx: &ContentC
             tracing::debug!("could not read {} for metadata: {err}", row.file_name);
         }
     }
+}
+
+/// Whether the identified build fits the cluster it was imported into, the same
+/// loader and game version checks a download has to pass
+fn version_matches_cluster(
+    version: &VersionDetail,
+    content_type: ContentType,
+    cluster: &ClusterRow,
+) -> bool {
+    if content_type == ContentType::Mod {
+        let cluster_loader =
+            GameLoader::from_repr(cluster.mc_loader as u8).unwrap_or(GameLoader::Vanilla);
+
+        if !version.loaders.is_empty()
+            && !version
+                .loaders
+                .iter()
+                .any(|l| cluster_loader.compatible_with(*l))
+        {
+            return false;
+        }
+    }
+
+    crate::packages::dependencies::supports_game_version(&version.game_versions, &cluster.mc_version)
 }
 
 /// The same file may already have arrived through the browser or an earlier

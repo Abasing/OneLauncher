@@ -44,13 +44,13 @@ use oneclient_events::{Answer, Level};
 use tokio::sync::mpsc;
 
 use crate::components::IconType;
-use crate::hooks::{GraphicsBackendQuery, PackageUpdatesQuery};
+use crate::hooks::{ClusterContentQuery, GraphicsBackendQuery, PackageUpdatesQuery};
 use crate::i18n::{t, tf};
 use crate::install::IncompatibleMode;
 use crate::launcher::off_ui;
 use crate::notifications::{
-    BundleChoices, ClusterUpdateSummary, NotificationAction, NotificationSpec, OptionalModRef,
-    OptionalModsGroup, OptionalModsOutcome, PackageUpdateGroup, PendingPrompt,
+    BundleChoices, BundleUpdateConfirm, ClusterUpdateSummary, NotificationAction, NotificationSpec,
+    OptionalModRef, OptionalModsGroup, OptionalModsOutcome, PackageUpdateGroup, PendingPrompt,
 };
 use crate::state::{
     AppChannel, AppState, AsyncStatus, FlaggedInstallPrompt, IncompatibleInstallPrompt,
@@ -109,6 +109,9 @@ fn plan_launch_updates(
     match mode {
         // The cache was already written skipping only affects what is shown
         PackageUpdateMode::Skip => LaunchUpdatePlan::Nothing,
+        PackageUpdateMode::Automatic if pending.iter().any(|update| update.retarget) => {
+            LaunchUpdatePlan::Prompt(pending)
+        }
         PackageUpdateMode::Automatic => LaunchUpdatePlan::Apply(pending),
         PackageUpdateMode::Prompt => LaunchUpdatePlan::Prompt(pending),
     }
@@ -120,17 +123,16 @@ fn clusters_pinned_to_java(
     clusters: &[Cluster],
     absolute_path: &str,
 ) -> Vec<String> {
-    profiles
+    clusters
         .iter()
-        .filter(|profile| profile.java_path.as_deref() == Some(absolute_path))
-        .map(|profile| {
-            clusters
-                .iter()
-                .find(|cluster| {
-                    cluster.setting_profile_name.as_deref() == Some(profile.name.as_str())
+        .filter(|cluster| {
+            cluster.setting_profile_name.as_deref().is_some_and(|name| {
+                profiles.iter().any(|profile| {
+                    profile.name == name && profile.java_path.as_deref() == Some(absolute_path)
                 })
-                .map_or_else(|| profile.name.clone(), |cluster| cluster.name.clone())
+            })
         })
+        .map(|cluster| cluster.name.clone())
         .collect()
 }
 
@@ -982,6 +984,10 @@ impl Actions {
         self.with_engine(move |state| state.notifications.finish_bundle_choices(chosen));
     }
 
+    pub fn close_bundle_update_confirm(&self, proceed: bool) {
+        self.with_engine(move |state| state.notifications.finish_bundle_update_confirm(proceed));
+    }
+
     pub fn close_optional_mods(&self, outcome: OptionalModsOutcome) {
         self.with_engine(move |state| state.notifications.finish_optional_mods(outcome));
     }
@@ -1341,7 +1347,7 @@ impl Actions {
                             .body(t("oneclient.actions.update_check.failed.body"))
                             .error()
                             .send(),
-                        Some(check) if !check.found => actions
+                        Some(check) if !check.found && !check.declined => actions
                             .notify(t("oneclient.actions.update_check.none.title"))
                             .body(t("oneclient.actions.update_check.none.body"))
                             .send(),
@@ -1396,6 +1402,7 @@ impl Actions {
         })
         .await;
         QueriesStorage::<PackageUpdatesQuery>::invalidate_all().await;
+        QueriesStorage::<ClusterContentQuery>::invalidate_all().await;
 
         let check = match check {
             Ok(check) => check,
@@ -2143,6 +2150,45 @@ impl Actions {
             }
         };
 
+        self.run_relocation(plan, Some(state));
+    }
+
+    pub fn rescue_data_dir(&self) {
+        let outline = RelocationPlan {
+            from: oneclient_common::paths::data_dir()
+                .map(std::path::Path::to_path_buf)
+                .unwrap_or_default(),
+            to: oneclient_core::settings::data_dir::default_path().unwrap_or_default(),
+            bytes: 0,
+            available: None,
+            warning: None,
+        };
+        self.write_relocation(RelocationState {
+            plan: Some(outline.clone()),
+            ..RelocationState::default()
+        });
+
+        let actions = self.clone();
+        spawn_global(async move {
+            match off_ui(oneclient_core::relocate::plan_rescue()).await {
+                Ok(plan) => actions.run_relocation(plan, None),
+                Err(message) => {
+                    tracing::error!("could not plan moving out of OneDrive: {message}");
+                    actions.write_relocation(RelocationState {
+                        plan: Some(outline),
+                        result: Some(Err(message)),
+                        ..RelocationState::default()
+                    });
+                }
+            }
+        });
+    }
+
+    fn run_relocation(
+        &self,
+        plan: RelocationPlan,
+        state: Option<Arc<oneclient_core::LauncherState>>,
+    ) {
         self.write_relocation(RelocationState {
             plan: Some(plan.clone()),
             ..RelocationState::default()
@@ -2152,10 +2198,13 @@ impl Actions {
         spawn_global(async move {
             let (progress, mut seen) = tokio::sync::watch::channel((0, 0));
             let mut copy = std::pin::pin!(off_ui(async move {
-                oneclient_core::relocate::relocate(&state, &plan, |copied, total| {
+                let report = |copied, total| {
                     let _ = progress.send((copied, total));
-                })
-                .await
+                };
+                match state {
+                    Some(state) => oneclient_core::relocate::relocate(&state, &plan, report).await,
+                    None => oneclient_core::relocate::rescue(&plan, report).await,
+                }
             }));
 
             let mut show_progress = |(copied, total)| {
@@ -2319,6 +2368,26 @@ impl Actions {
             .launcher
             .syncing_bundles = false;
 
+        let ask_first = manual && state.settings.read().confirm_bundle_updates;
+        if ask_first {
+            match self.confirm_bundle_updates(state, cluster_id).await {
+                Some(true) => {}
+                Some(false) => {
+                    return Some(UpdateCheck {
+                        declined: true,
+                        failed: !synced,
+                        ..UpdateCheck::default()
+                    });
+                }
+                None => {
+                    return Some(UpdateCheck {
+                        failed: true,
+                        ..UpdateCheck::default()
+                    });
+                }
+            }
+        }
+
         // Bundle content is forced, so the update mode never gates it and the
         // modal never lists it
         // A failed update leaves the cluster half updated, e.g. a mod that
@@ -2377,6 +2446,7 @@ impl Actions {
                     );
                     return Some(UpdateCheck {
                         found: changed,
+                        declined: false,
                         failed: true,
                         bundle_budget: budget_left(),
                     });
@@ -2407,6 +2477,7 @@ impl Actions {
             }
             return Some(UpdateCheck {
                 found: changed,
+                declined: false,
                 failed: incomplete,
                 bundle_budget: budget_left(),
             });
@@ -2438,6 +2509,69 @@ impl Actions {
             .error()
             .send();
         None
+    }
+
+    async fn confirm_bundle_updates(
+        &self,
+        state: &Arc<oneclient_core::LauncherState>,
+        cluster_id: ClusterId,
+    ) -> Option<bool> {
+        if oneclient_db::dao::cluster_bisect::is_active(&state.services.db, cluster_id)
+            .await
+            .unwrap_or(false)
+        {
+            return Some(true);
+        }
+        let check = off_ui({
+            let state = state.clone();
+            async move {
+                oneclient_core::check_bundle_updates(
+                    cluster_id,
+                    state.bundles.as_ref(),
+                    &state.services.content(),
+                )
+                .await
+            }
+        })
+        .await;
+        let changes = match check {
+            Ok(check) => crate::install::bundle_changes(&check),
+            Err(err) => {
+                tracing::warn!(cluster_id, error = %err, "could not list bundle changes to confirm, holding the update");
+                return None;
+            }
+        };
+        if changes.is_empty() {
+            return Some(true);
+        }
+
+        let confirm = BundleUpdateConfirm {
+            cluster_name: crate::install::cluster_display_name(cluster_id, &state.services).await,
+            changes: changes.clone(),
+            versions: HashMap::new(),
+            versions_loading: true,
+        };
+        let (done, wait) = tokio::sync::oneshot::channel();
+        self.with_engine(move |app| {
+            app.notifications.open_bundle_update_confirm(confirm, done);
+            app.center_open = false;
+        });
+
+        let actions = self.clone();
+        let content = state.services.content();
+        spawn_global(async move {
+            let versions = off_ui(crate::install::bundle_change_versions(
+                changes.clone(),
+                content,
+            ))
+            .await;
+            actions.with_engine(move |app| {
+                app.notifications
+                    .set_bundle_update_versions(&changes, versions);
+            });
+        });
+
+        Some(wait.await.unwrap_or(false))
     }
 
     /// The check runs and the cache is written whatever the mode says keeping
@@ -2483,6 +2617,7 @@ impl Actions {
             }
         };
 
+        QueriesStorage::<ClusterContentQuery>::invalidate_all().await;
         let pending = check.pending();
         let mode = match self.cluster_update_mode(state, cluster_id).await {
             PackageUpdateMode::Skip if manual => PackageUpdateMode::Prompt,
@@ -2519,6 +2654,7 @@ impl Actions {
             return Some(UpdateCheck {
                 found: false,
                 failed: false,
+                declined: false,
                 bundle_budget: None,
             });
         }
@@ -2535,6 +2671,7 @@ impl Actions {
         Some(UpdateCheck {
             found: loader == Some(true) || bundles.found || packages == Some(true),
             failed: loader.is_none() || bundles.failed || packages.is_none(),
+            declined: bundles.declined,
             bundle_budget: bundles.bundle_budget,
         })
     }
@@ -2789,6 +2926,29 @@ impl Actions {
     }
 
     pub fn apply_package_update(&self, update: oneclient_core::BrowserPackageUpdate) {
+        self.change_package_version(update, None);
+    }
+
+    pub fn switch_package_version(
+        &self,
+        update: oneclient_core::BrowserPackageUpdate,
+        bundle_name: String,
+        bundle_version_id: Option<String>,
+    ) {
+        if cluster_writing(update.cluster_id) {
+            self.notify(t("oneclient.actions.update_check.installing.title"))
+                .body(t("oneclient.actions.update_check.installing.body"))
+                .send();
+            return;
+        }
+        self.change_package_version(update, Some((bundle_name, bundle_version_id)));
+    }
+
+    fn change_package_version(
+        &self,
+        update: oneclient_core::BrowserPackageUpdate,
+        picked: Option<(String, Option<String>)>,
+    ) {
         if self.refuse_during_update_check(update.cluster_id) {
             return;
         }
@@ -2814,12 +2974,28 @@ impl Actions {
                         oneclient_events::TaskCategory::Packages,
                     );
 
-                    let result = oneclient_core::apply_browser_package_update(
-                        &update,
-                        Some(&child),
-                        &state.services.content(),
-                    )
-                    .await;
+                    let content = state.services.content();
+                    let result = match picked {
+                        None => {
+                            oneclient_core::apply_browser_package_update(
+                                &update,
+                                Some(&child),
+                                &content,
+                            )
+                            .await
+                        }
+                        Some((bundle_name, bundle_version_id)) => {
+                            switch_version(
+                                &state,
+                                &update,
+                                &bundle_name,
+                                bundle_version_id.as_deref(),
+                                &child,
+                                &content,
+                            )
+                            .await
+                        }
+                    };
 
                     child.finish();
                     (result, session.detach())
@@ -2947,6 +3123,7 @@ async fn cluster_busy_elsewhere(cluster_id: ClusterId) -> Option<(&'static str, 
 struct UpdateCheck {
     found: bool,
     failed: bool,
+    declined: bool,
     bundle_budget: Option<Duration>,
 }
 
@@ -2974,6 +3151,57 @@ impl Drop for UpdateCheckClaim {
 }
 
 static CLUSTER_WRITES: Mutex<BTreeMap<ClusterId, usize>> = Mutex::new(BTreeMap::new());
+
+async fn switch_version(
+    state: &oneclient_core::LauncherState,
+    update: &oneclient_core::BrowserPackageUpdate,
+    bundle_name: &str,
+    bundle_version_id: Option<&str>,
+    child: &oneclient_events::GroupedProgressChild,
+    content: &oneclient_content::ContentCtx,
+) -> Result<String, oneclient_content::ContentError> {
+    let Some(target) = oneclient_core::bundle_pin_target(
+        update.cluster_id,
+        &update.hash,
+        &update.project_id,
+        Some(bundle_name),
+        content,
+    )
+    .await?
+    else {
+        oneclient_core::unflagged_version(
+            update.provider,
+            &update.project_id,
+            &update.latest_version_id,
+            content,
+        )
+        .await?;
+        return oneclient_core::apply_browser_package_update(update, Some(child), content).await;
+    };
+
+    if bundle_version_id == Some(update.latest_version_id.as_str()) {
+        return oneclient_core::release_bundle_package_pin(
+            update.cluster_id,
+            &target.package_id,
+            state.bundles.as_ref(),
+            Some(child),
+            content,
+        )
+        .await;
+    }
+
+    oneclient_core::switch_bundle_package_version(
+        update.cluster_id,
+        &update.hash,
+        update.provider,
+        &update.project_id,
+        &update.latest_version_id,
+        Some(bundle_name),
+        Some(child),
+        content,
+    )
+    .await
+}
 
 struct ClusterWrite(ClusterId);
 
@@ -3326,6 +3554,7 @@ mod tests {
             latest_version_name: "2.0".into(),
             display_name: "Sodium".into(),
             skipped: false,
+            retarget: false,
         }
     }
 
@@ -3342,6 +3571,16 @@ mod tests {
         assert_eq!(
             plan_launch_updates(PackageUpdateMode::Automatic, vec![update("a")]),
             LaunchUpdatePlan::Apply(vec![update("a")]),
+        );
+    }
+
+    #[test]
+    fn automatic_mode_asks_before_switching_to_another_build() {
+        let mut swap = update("b");
+        swap.retarget = true;
+        assert_eq!(
+            plan_launch_updates(PackageUpdateMode::Automatic, vec![update("a"), swap.clone()]),
+            LaunchUpdatePlan::Prompt(vec![update("a"), swap]),
         );
     }
 
@@ -3484,12 +3723,28 @@ mod tests {
     }
 
     #[test]
-    fn a_profile_no_cluster_claims_falls_back_to_its_own_name() {
-        let profiles = vec![profile("orphaned", Some(JDK_25))];
+    fn the_profile_of_a_deleted_cluster_does_not_hold_the_runtime() {
+        let profiles = vec![
+            profile("1.8.9 Forge", Some(JDK_25)),
+            profile("26.2 Fabric", None),
+        ];
+        let clusters = vec![cluster(1, "26.2 Fabric", Some("26.2 Fabric"))];
+
+        assert!(clusters_pinned_to_java(&profiles, &clusters, JDK_25).is_empty());
+        assert!(clusters_pinned_to_java(&profiles, &[], JDK_25).is_empty());
+    }
+
+    #[test]
+    fn every_cluster_sharing_a_pinned_profile_is_named() {
+        let profiles = vec![profile("shared", Some(JDK_25))];
+        let clusters = vec![
+            cluster(1, "Alpha", Some("shared")),
+            cluster(2, "Beta", Some("shared")),
+        ];
 
         assert_eq!(
-            clusters_pinned_to_java(&profiles, &[], JDK_25),
-            vec!["orphaned".to_string()],
+            clusters_pinned_to_java(&profiles, &clusters, JDK_25),
+            vec!["Alpha".to_string(), "Beta".to_string()],
         );
     }
 }
