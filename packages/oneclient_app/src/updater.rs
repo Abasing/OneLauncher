@@ -92,8 +92,8 @@ async fn run_check(auto_install: bool, events: EventBus) -> anyhow::Result<()> {
 
     // cargo-packager-updater can only replace an AppImage in place deb/rpm installs live
     // under a package-managed path that an install would fail on or clobber
-    if !can_self_update() {
-        tracing::info!("install is not self-updatable (non-AppImage Linux); notifying only");
+    let Some(method) = install_method() else {
+        tracing::info!("install is not self-updatable; notifying only");
         #[cfg(target_os = "linux")]
         let rpm_managed = tokio::task::spawn_blocking(rpm_manages_install)
             .await
@@ -102,14 +102,16 @@ async fn run_check(auto_install: bool, events: EventBus) -> anyhow::Result<()> {
         let rpm_managed = false;
         notify_manual_update(&events, &update.version, rpm_managed);
         return Ok(());
-    }
+    };
 
-    if !auto_install && events.ask(update_prompt(&update.version)).await?.is_none() {
+    if (!auto_install || method.needs_password())
+        && events.ask(update_prompt(&update.version)).await?.is_none()
+    {
         tracing::info!("user declined update {}", update.version);
         return Ok(());
     }
 
-    download_and_install(update, events).await
+    download_and_install(update, method, events).await
 }
 
 fn notify_manual_update(events: &EventBus, version: &str, rpm_managed: bool) {
@@ -150,24 +152,45 @@ pub fn simulate_manual_update_toast() {
     }
 }
 
-fn can_self_update() -> bool {
+#[derive(Clone, Copy)]
+enum InstallMethod {
+    Bundle,
+    #[cfg(target_os = "linux")]
+    Deb,
+}
+
+impl InstallMethod {
+    fn needs_password(self) -> bool {
+        match self {
+            Self::Bundle => false,
+            #[cfg(target_os = "linux")]
+            Self::Deb => true,
+        }
+    }
+}
+
+fn install_method() -> Option<InstallMethod> {
     if cfg!(debug_assertions) {
-        return false;
+        return None;
     }
 
     if std::env::var_os("ONECLIENT_DISABLE_AUTOUPDATE")
         .is_some_and(|val| val.eq_ignore_ascii_case("1"))
     {
-        return false;
+        return None;
     }
 
     #[cfg(target_os = "linux")]
     {
-        std::env::var_os("APPIMAGE").is_some()
+        if std::env::var_os("APPIMAGE").is_some() {
+            Some(InstallMethod::Bundle)
+        } else {
+            deb::is_installed().then_some(InstallMethod::Deb)
+        }
     }
     #[cfg(not(target_os = "linux"))]
     {
-        true
+        Some(InstallMethod::Bundle)
     }
 }
 
@@ -228,14 +251,28 @@ fn native_update_target(built_for: HostTarget, native: HostArch) -> Option<&'sta
     }
 }
 
-async fn download_and_install(update: Update, events: EventBus) -> anyhow::Result<()> {
+async fn download_and_install(
+    update: Update,
+    method: InstallMethod,
+    events: EventBus,
+) -> anyhow::Result<()> {
     let progress_id = Uuid::new_v4();
     let version = update.version.clone();
     let label = tf("oneclient.updater.downloading", &[&version]);
 
     events.progress(progress_id, &label, 0, 0);
 
-    tokio::task::spawn_blocking(move || -> anyhow::Result<()> {
+    let task_events = events.clone();
+    let task_version = version.clone();
+    let result = tokio::task::spawn_blocking(move || -> anyhow::Result<()> {
+        let events = task_events;
+        let version = task_version;
+        let update = match method {
+            InstallMethod::Bundle => update,
+            #[cfg(target_os = "linux")]
+            InstallMethod::Deb => deb::update(update)?,
+        };
+
         let downloaded = Cell::new(0u64);
         let last_sent = Cell::new(0u64);
 
@@ -259,13 +296,10 @@ async fn download_and_install(update: Update, events: EventBus) -> anyhow::Resul
         let total = downloaded.get().max(1);
         events.progress(progress_id, &label, total, total);
 
-        if let Err(err) = install(&update, bytes) {
-            events.fail_progress(
-                progress_id,
-                t("oneclient.updater.failed.title"),
-                tf("oneclient.updater.manual.body", &[&version, &RELEASES_URL]),
-            );
-            return Err(err);
+        match method {
+            InstallMethod::Bundle => install(&update, bytes)?,
+            #[cfg(target_os = "linux")]
+            InstallMethod::Deb => deb::install(&bytes)?,
         }
 
         // Converts the same download card into its finished state rather than adding a second
@@ -276,7 +310,19 @@ async fn download_and_install(update: Update, events: EventBus) -> anyhow::Resul
         );
         Ok(())
     })
-    .await??;
+    .await
+    .map_err(anyhow::Error::from)
+    .and_then(|result| result);
+
+    if result.is_err() {
+        events.fail_progress(
+            progress_id,
+            t("oneclient.updater.failed.title"),
+            tf("oneclient.updater.failed.body", &[&version]),
+        );
+        notify_manual_update(&events, &version, false);
+    }
+    result?;
 
     tracing::info!("update installed; restart to apply");
     Ok(())
@@ -398,6 +444,75 @@ fn shell_execute(file: &std::path::Path, parameters: &str) -> anyhow::Result<()>
 #[cfg(not(windows))]
 fn install(update: &Update, bytes: Vec<u8>) -> anyhow::Result<()> {
     Ok(update.install(bytes)?)
+}
+
+#[cfg(target_os = "linux")]
+mod deb {
+    use std::io::Write;
+    use std::path::Path;
+    use std::process::{Command, Stdio};
+
+    use anyhow::Context;
+    use cargo_packager_updater::Update;
+
+    // The deb control file's Package field: cargo-packager kebab-cases the
+    // packager product name ("OneClient Abasing Edition") unless a deb
+    // package_name override is set, which this fork does not do.
+    const PACKAGE: &str = "one-client-abasing-edition";
+    const BINARY: &str = "/usr/bin/oneclient_app";
+    const PKEXEC: &str = "/usr/bin/pkexec";
+    const INSTALL_SCRIPT: &str = r#"set -e
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
+cat > "$dir/oneclient.deb"
+[ "$(wc -c < "$dir/oneclient.deb")" -eq "$1" ]
+apt-get install -y -o DPkg::Lock::Timeout=120 "$dir/oneclient.deb" < /dev/null
+"#;
+
+    pub fn is_installed() -> bool {
+        std::env::current_exe().is_ok_and(|exe| exe == Path::new(BINARY))
+            && Path::new(PKEXEC).exists()
+            && Command::new("dpkg-query")
+                .args(["-W", "-f=${Status}", PACKAGE])
+                .output()
+                .is_ok_and(|out| out.status.success() && out.stdout == b"install ok installed")
+    }
+
+    pub fn update(mut update: Update) -> anyhow::Result<Update> {
+        let url = update
+            .download_url
+            .as_str()
+            .strip_suffix(".AppImage")
+            .with_context(|| format!("unexpected Linux update url {}", update.download_url))?;
+        let url = format!("{url}.deb");
+
+        update.signature = reqwest::blocking::get(format!("{url}.sig"))?
+            .error_for_status()?
+            .text()?
+            .trim()
+            .to_owned();
+        update.download_url = url.parse()?;
+        Ok(update)
+    }
+
+    pub fn install(bytes: &[u8]) -> anyhow::Result<()> {
+        let mut child = Command::new(PKEXEC)
+            .args(["/bin/sh", "-c", INSTALL_SCRIPT, "sh"])
+            .arg(bytes.len().to_string())
+            .stdin(Stdio::piped())
+            .spawn()
+            .context("failed to run pkexec")?;
+
+        let written = child
+            .stdin
+            .take()
+            .context("pkexec has no stdin")?
+            .write_all(bytes);
+
+        let status = child.wait().context("failed to wait for pkexec")?;
+        anyhow::ensure!(status.success(), "package install exited with {status}");
+        written.context("failed to send the package to pkexec")
+    }
 }
 
 #[cfg(test)]
