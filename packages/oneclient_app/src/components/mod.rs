@@ -4,6 +4,7 @@ mod asset_image;
 mod avatar;
 mod blocked_downloads_popup;
 mod bundle_choices_popup;
+mod bundle_update_confirm_popup;
 mod bundled_install_warning;
 mod button;
 mod charts;
@@ -49,6 +50,7 @@ mod overlay_popup;
 mod package_delete_dialog;
 mod package_row;
 mod package_update_popup;
+mod package_version_picker;
 mod pagination;
 mod pill_switch;
 mod player_model;
@@ -80,6 +82,7 @@ pub use asset_image::AssetImage;
 pub use avatar::Avatar;
 pub use blocked_downloads_popup::BlockedDownloadsPopup;
 pub use bundle_choices_popup::BundleChoicesPopup;
+pub use bundle_update_confirm_popup::BundleUpdateConfirmPopup;
 pub use bundled_install_warning::{BundledInstallWarning, PendingBundledInstall};
 pub use button::{
     Button, ButtonSize, ButtonVariant, copy_button, link_button, open_folder_button,
@@ -144,6 +147,7 @@ pub use package_row::{
     parse_folder_pack_id, provider_badge,
 };
 pub use package_update_popup::PackageUpdatePopup;
+pub(crate) use package_version_picker::PackageVersionPicker;
 pub use pagination::Pagination;
 pub use pill_switch::{SwitchSide, inset_border, pill_switch};
 pub use player_model::PlayerModel;
