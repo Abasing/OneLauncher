@@ -178,6 +178,35 @@ pub struct BundleChoices {
     pub held: HashSet<String>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BundleChangeKind {
+    Update,
+    Add,
+    Remove,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct BundleChange {
+    pub kind: BundleChangeKind,
+    pub item: ClusterUpdateItem,
+    pub from_version_id: Option<String>,
+    pub to_version_id: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct BundleVersionInfo {
+    pub version_number: String,
+    pub changelog: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct BundleUpdateConfirm {
+    pub cluster_name: String,
+    pub changes: Vec<BundleChange>,
+    pub versions: HashMap<String, BundleVersionInfo>,
+    pub versions_loading: bool,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct OptionalModsGroup {
     pub cluster_id: ClusterId,
@@ -366,6 +395,7 @@ pub struct NotificationSnapshot {
     pub cluster_update: Option<Vec<ClusterUpdateSummary>>,
     pub optional_mods: Option<Vec<OptionalModsGroup>>,
     pub bundle_choices: Option<BundleChoices>,
+    pub bundle_update_confirm: Option<BundleUpdateConfirm>,
     pub package_updates: Option<Vec<PackageUpdateGroup>>,
     pub blocked_downloads: Option<BlockedDownloads>,
     pub open_cluster: Option<ClusterId>,
@@ -391,6 +421,7 @@ pub struct NotificationState {
     cluster_update: Option<Vec<ClusterUpdateSummary>>,
     optional_mods: Option<Vec<OptionalModsGroup>>,
     bundle_choices: Option<BundleChoices>,
+    bundle_update_confirm: Option<BundleUpdateConfirm>,
     package_updates: Option<Vec<PackageUpdateGroup>>,
     blocked_downloads: Option<BlockedDownloads>,
     blocked_queue: VecDeque<BlockedDownloads>,
@@ -403,6 +434,7 @@ pub struct NotificationState {
     package_updates_done: Option<oneshot::Sender<Vec<BrowserPackageUpdate>>>,
     optional_mods_done: Option<oneshot::Sender<OptionalModsOutcome>>,
     bundle_choices_done: Option<oneshot::Sender<Option<HashSet<String>>>>,
+    bundle_update_confirm_done: Option<oneshot::Sender<bool>>,
 }
 
 const CATEGORY_ORDER: [TaskCategory; 7] = [
@@ -467,7 +499,16 @@ impl GroupedTasks {
                     .unwrap_or("Downloading");
 
                 Some(TaskView {
-                    label: cat.label().to_string(),
+                    label: match cat {
+                        TaskCategory::Client => t("oneclient.progress.category.client"),
+                        TaskCategory::Metadata => t("oneclient.progress.category.metadata"),
+                        TaskCategory::Libraries => t("oneclient.progress.category.libraries"),
+                        TaskCategory::Natives => t("oneclient.progress.category.natives"),
+                        TaskCategory::Assets => t("oneclient.progress.category.assets"),
+                        TaskCategory::Java => t("oneclient.progress.category.java"),
+                        TaskCategory::Packages => t("oneclient.progress.category.packages"),
+                    }
+                    .to_string(),
                     phase,
                     current: done_units + live_current,
                     // Reserved total keeps the denominator stable while children are still added
@@ -513,6 +554,7 @@ impl GroupedTasks {
                     )
                 });
             }
+            let phase = localize_task_phase_label(phase);
             return Some(if minecraft {
                 tf("oneclient.notifications.phase.minecraft", &[&phase])
             } else {
@@ -545,6 +587,7 @@ impl NotificationState {
             cluster_update: self.cluster_update.clone(),
             optional_mods: self.optional_mods.clone(),
             bundle_choices: self.bundle_choices.clone(),
+            bundle_update_confirm: self.bundle_update_confirm.clone(),
             package_updates: self.package_updates.clone(),
             blocked_downloads: self.blocked_downloads.clone(),
             open_cluster: self.open_cluster,
@@ -668,6 +711,38 @@ impl NotificationState {
         self.bundle_choices = None;
         if let Some(done) = self.bundle_choices_done.take() {
             let _ = done.send(chosen);
+        }
+    }
+
+    pub fn open_bundle_update_confirm(
+        &mut self,
+        confirm: BundleUpdateConfirm,
+        done: oneshot::Sender<bool>,
+    ) {
+        self.finish_bundle_update_confirm(false);
+        self.bundle_update_confirm = Some(confirm);
+        self.bundle_update_confirm_done = Some(done);
+    }
+
+    pub fn set_bundle_update_versions(
+        &mut self,
+        changes: &[BundleChange],
+        versions: HashMap<String, BundleVersionInfo>,
+    ) {
+        if let Some(confirm) = self
+            .bundle_update_confirm
+            .as_mut()
+            .filter(|confirm| confirm.changes == changes)
+        {
+            confirm.versions = versions;
+            confirm.versions_loading = false;
+        }
+    }
+
+    pub fn finish_bundle_update_confirm(&mut self, proceed: bool) {
+        self.bundle_update_confirm = None;
+        if let Some(done) = self.bundle_update_confirm_done.take() {
+            let _ = done.send(proceed);
         }
     }
 
@@ -1062,6 +1137,7 @@ impl NotificationState {
         current: u64,
         total: u64,
     ) {
+        let label = localize_progress_label(&label);
         let done = total > 0 && current >= total;
         let body = progress_body(&label, current, total);
         let progress = Some((current, total.max(1)));
@@ -1119,6 +1195,7 @@ impl NotificationState {
     ) {
         match event {
             GroupedProgressEvent::Start { session_id, title } => {
+                let title = localize_progress_label(&title);
                 let entry_id = self.push_inbox(
                     inbox,
                     title.clone(),
@@ -1158,6 +1235,7 @@ impl NotificationState {
                 total,
                 category,
             } => {
+                let label = localize_progress_label(&label);
                 if let Some(group) = self.grouped_tasks.get_mut(&session_id) {
                     group.children.insert(
                         child_id,
@@ -1342,6 +1420,59 @@ impl NotificationState {
     }
 }
 
+pub(crate) fn localize_task_phase_label(phase: &'static str) -> &'static str {
+    match phase {
+        "Downloading" => t("oneclient.progress.phase.downloading"),
+        "Verifying" => t("oneclient.progress.phase.verifying"),
+        "Extracting" => t("oneclient.progress.phase.extracting"),
+        "Installing" => t("oneclient.progress.phase.installing"),
+        "Exporting" => t("oneclient.progress.phase.exporting"),
+        "Importing" => t("oneclient.progress.phase.importing"),
+        _ => phase,
+    }
+}
+
+fn localize_progress_label(label: &str) -> String {
+    if label == "Updating bundle content" {
+        return t("oneclient.progress.updating_bundle_content").to_string();
+    }
+    if let Some(major) = label.strip_prefix("Installing Java ") {
+        return tf("oneclient.progress.installing_java", &[&major]);
+    }
+    if let Some(version) = label
+        .strip_prefix("Version metadata (")
+        .and_then(|value| value.strip_suffix(')'))
+    {
+        return tf("oneclient.progress.version_metadata", &[&version]);
+    }
+    if let Some(version) = label
+        .strip_prefix("Loader metadata (")
+        .and_then(|value| value.strip_suffix(')'))
+    {
+        return tf("oneclient.progress.loader_metadata", &[&version]);
+    }
+    if let Some(index) = label
+        .strip_prefix("Assets index (")
+        .and_then(|value| value.strip_suffix(')'))
+    {
+        return tf("oneclient.progress.assets_index", &[&index]);
+    }
+    if let Some(value) = label.strip_prefix("Asset ") {
+        return tf("oneclient.progress.asset", &[&value]);
+    }
+    if let Some(value) = label.strip_prefix("Client ") {
+        return tf("oneclient.progress.client", &[&value]);
+    }
+    if let Some(value) = label.strip_prefix("Library ") {
+        return tf("oneclient.progress.library", &[&value]);
+    }
+    if let Some(value) = label.strip_prefix("Natives ") {
+        return tf("oneclient.progress.natives", &[&value]);
+    }
+
+    label.to_string()
+}
+
 fn progress_body(label: &str, current: u64, total: u64) -> String {
     if total == 0 {
         return label.to_string();
@@ -1462,6 +1593,7 @@ mod package_update_tests {
             latest_version_name: "2.0".into(),
             display_name: "Sodium".into(),
             skipped: false,
+            retarget: false,
         }
     }
 

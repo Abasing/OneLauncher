@@ -580,6 +580,55 @@ pub async fn disable_cluster_artifacts(
 	Ok(updated)
 }
 
+pub async fn swap_cluster_artifacts(
+	pool: &SqlitePool,
+	cluster_id: i64,
+	enable: &str,
+	disable: &[String],
+	package_id: &str,
+) -> Result<Option<Vec<ClusterArtifactRow>>, sqlx::Error> {
+	let mut tx = pool.begin().await?;
+	let mut updated = Vec::with_capacity(disable.len() + 1);
+
+	for (hash, enabled) in disable.iter().map(|hash| (hash.as_str(), 0)).chain([(enable, 1)]) {
+		let row = sqlx::query_as::<_, ClusterArtifactRow>(
+			r#"
+			UPDATE cluster_artifacts
+			SET enabled = ?, cluster_file_name = CASE
+				WHEN cluster_file_name LIKE '%.disabled'
+				THEN substr(cluster_file_name, 1, length(cluster_file_name) - 9)
+				ELSE cluster_file_name END
+			WHERE cluster_id = ? AND hash = ? AND (? = 1 OR enabled = 1)
+			RETURNING cluster_id, hash, cluster_file_name, enabled, seen_status
+			"#,
+		)
+		.bind(enabled)
+		.bind(cluster_id)
+		.bind(hash)
+		.bind(enabled)
+		.fetch_optional(&mut *tx)
+		.await?;
+		let Some(row) = row else {
+			return Ok(None);
+		};
+		updated.push(row);
+	}
+
+	sqlx::query(
+		r#"
+		DELETE FROM cluster_bundle_overrides
+		WHERE cluster_id = ? AND package_id = ? AND override_type IN ('disabled', 'removed')
+		"#,
+	)
+	.bind(cluster_id)
+	.bind(package_id)
+	.execute(&mut *tx)
+	.await?;
+
+	tx.commit().await?;
+	Ok(Some(updated))
+}
+
 async fn save_override_tx(
 	tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
 	cluster_id: i64,
@@ -818,6 +867,53 @@ pub async fn unlink_cluster_artifact(
     Ok(())
 }
 
+pub async fn mark_removed_by_hand(
+    pool: &SqlitePool,
+    cluster_id: i64,
+    hash: &str,
+) -> Result<bool, sqlx::Error> {
+    let result = sqlx::query(
+        "UPDATE cluster_artifacts SET removed_by_hand_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') \
+         WHERE cluster_id = ? AND hash = ? AND enabled = 0",
+    )
+    .bind(cluster_id)
+    .bind(hash)
+    .execute(pool)
+    .await?;
+
+    Ok(result.rows_affected() > 0)
+}
+
+pub async fn list_removed_by_hand(
+    pool: &SqlitePool,
+    cluster_id: i64,
+) -> Result<Vec<String>, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT hash FROM cluster_artifacts \
+         WHERE cluster_id = ? AND enabled = 0 AND removed_by_hand_at IS NOT NULL AND bundle_name IS NULL",
+    )
+    .bind(cluster_id)
+    .fetch_all(pool)
+    .await
+}
+
+pub async fn forget_removed_by_hand(
+    pool: &SqlitePool,
+    cluster_id: i64,
+    hash: &str,
+) -> Result<bool, sqlx::Error> {
+    let result = sqlx::query(
+        "DELETE FROM cluster_artifacts \
+         WHERE cluster_id = ? AND hash = ? AND enabled = 0 AND removed_by_hand_at IS NOT NULL AND bundle_name IS NULL",
+    )
+    .bind(cluster_id)
+    .bind(hash)
+    .execute(pool)
+    .await?;
+
+    Ok(result.rows_affected() > 0)
+}
+
 /// One artifact can carry several `provider_releases` rows so the release
 /// columns are taken from a single row picked by a total order rather than
 /// grouped which lets SQLite mix columns from different rows
@@ -846,7 +942,15 @@ pub async fn list_cluster_artifacts_detailed(
 			CASE WHEN c.bridges != 0 THEN pr.mc_loaders END AS "mc_loaders?: String",
 			c.bridges AS "cluster_bridges!: i64",
 			c.mc_loader AS "cluster_loader!: i64",
-			c.mc_version AS "cluster_version!: String"
+			c.mc_version AS "cluster_version!: String",
+			(
+				SELECT json_group_array(json_object(
+					'mc_versions', json(CASE WHEN json_valid(r.mc_versions) THEN r.mc_versions ELSE '[]' END),
+					'mc_loaders', json(CASE WHEN json_valid(r.mc_loaders) THEN r.mc_loaders ELSE '[]' END)
+				))
+				FROM provider_releases r
+				WHERE r.hash = ca.hash
+			) AS "targets?: String"
 		FROM cluster_artifacts ca
 		JOIN artifacts a ON a.hash = ca.hash
 		JOIN clusters c ON c.id = ca.cluster_id
@@ -878,6 +982,31 @@ pub async fn fill_cluster_artifact_added_at(
     .bind(added_at)
     .bind(cluster_id)
     .bind(hash)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+pub async fn refresh_provider_release_targets(
+    pool: &SqlitePool,
+    provider_id: i64,
+    project_id: &str,
+    version_id: &str,
+    published_at: &str,
+    mc_versions: &str,
+    mc_loaders: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE provider_releases \
+         SET mc_versions = ?, mc_loaders = ?, published_at = COALESCE(published_at, ?) \
+         WHERE provider = ? AND project_id = ? AND version_id = ?",
+    )
+    .bind(mc_versions)
+    .bind(mc_loaders)
+    .bind(published_at)
+    .bind(provider_id)
+    .bind(project_id)
+    .bind(version_id)
     .execute(pool)
     .await?;
     Ok(())

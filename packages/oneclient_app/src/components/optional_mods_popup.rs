@@ -115,6 +115,8 @@ fn entry_from_item(
             .map(|cached| cached.author.clone())
             .unwrap_or_default(),
         version: None,
+        version_id: None,
+        bundle_version_id: None,
         description: cached
             .map(|cached| cached.summary.clone())
             .unwrap_or_default(),
@@ -132,6 +134,7 @@ fn entry_from_item(
         advanced: false,
         deleted: false,
         update_available: false,
+        wrong_game: false,
         // Offered, not installed, so there is no recency badge to show
         seen_status: SeenStatus::default(),
         bisect_role: None,
@@ -396,6 +399,7 @@ impl Component for OptionalModCard {
             None,
             None,
             hovered,
+            None,
         )
     }
 }
