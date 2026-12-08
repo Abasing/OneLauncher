@@ -2707,11 +2707,19 @@ impl Actions {
         let state = state.clone();
         let updates = updates.to_vec();
         let total = updates.len();
-        let (applied, session_id) = off_ui(async move {
+        let (applied, session_id, all_mods) = off_ui(async move {
             let content = state.services.content();
+            // Name the updates what they are when they are all mods; the
+            // generic "packages" wording stays for mixed or unknown content
+            let all_mods =
+                oneclient_content::packages::updates_are_all_mods(&updates, &content).await;
             let session = oneclient_events::GroupedProgressSession::start(
                 &state.services.events,
-                t("oneclient.actions.package_updates.updating"),
+                if all_mods {
+                    t("oneclient.actions.package_updates.updating_mods")
+                } else {
+                    t("oneclient.actions.package_updates.updating")
+                },
             );
             session.expect(
                 oneclient_events::TaskCategory::Packages,
@@ -2741,19 +2749,32 @@ impl Actions {
                 child.finish();
             }
 
-            (applied, session.detach())
+            (applied, session.detach(), all_mods)
         })
         .await;
         let spec = (applied > 0).then(|| NotificationSpec {
-            title: t("oneclient.actions.package_updates.updated.title").to_string(),
+            title: t(if all_mods {
+                "oneclient.actions.package_updates.updated_mods.title"
+            } else {
+                "oneclient.actions.package_updates.updated.title"
+            })
+            .to_string(),
             body: if applied == 1 {
                 tf(
-                    "oneclient.actions.package_updates.updated.body.one",
+                    if all_mods {
+                        "oneclient.actions.package_updates.updated_mods.body.one"
+                    } else {
+                        "oneclient.actions.package_updates.updated.body.one"
+                    },
                     &[&applied],
                 )
             } else {
                 tf(
-                    "oneclient.actions.package_updates.updated.body.other",
+                    if all_mods {
+                        "oneclient.actions.package_updates.updated_mods.body.other"
+                    } else {
+                        "oneclient.actions.package_updates.updated.body.other"
+                    },
                     &[&applied],
                 )
             },
