@@ -242,8 +242,8 @@ pub fn init_filtered(filter: impl FnOnce() -> String) -> LauncherResult<()> {
 
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
-        let backtrace = std::backtrace::Backtrace::force_capture();
-        tracing::error!(sentry = false, "{info}\n{backtrace}");
+        let backtrace = backtrace::Backtrace::new();
+        tracing::error!(sentry = false, "{info}\n{}", format_backtrace(&backtrace));
         previous(info);
     }));
 
@@ -255,4 +255,40 @@ pub fn init_filtered(filter: impl FnOnce() -> String) -> LauncherResult<()> {
     );
 
     Ok(())
+}
+
+/// Keeps the raw frame addresses beside whatever symbols resolved locally: a
+/// machine without the released build's debug info logs addresses that can
+/// still be symbolized offline against that build's pdb, dSYM or dwp
+fn format_backtrace(backtrace: &backtrace::Backtrace) -> String {
+    let mut rendered = String::new();
+    for (index, frame) in backtrace.frames().iter().enumerate() {
+        let ip = frame.ip() as usize;
+        let names: Vec<String> = frame
+            .symbols()
+            .iter()
+            .filter_map(|symbol| {
+                let name = symbol.name()?.to_string();
+                let location = match (symbol.filename(), symbol.lineno()) {
+                    (Some(file), Some(line)) => format!(" at {}:{line}", file.display()),
+                    (Some(file), None) => format!(" at {}", file.display()),
+                    _ => String::new(),
+                };
+                Some(format!("{name}{location}"))
+            })
+            .collect();
+        if names.is_empty() {
+            rendered.push_str(&format!("{index:>4}: {ip:#018x}\n"));
+        } else {
+            for (offset, name) in names.iter().enumerate() {
+                let prefix = if offset == 0 {
+                    format!("{index:>4}: ")
+                } else {
+                    "     ".to_string()
+                };
+                rendered.push_str(&format!("{prefix}{name} [{ip:#018x}]\n"));
+            }
+        }
+    }
+    rendered
 }
