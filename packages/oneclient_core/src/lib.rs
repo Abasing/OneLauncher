@@ -8,6 +8,7 @@ pub mod changelog;
 pub mod clusters;
 pub mod disable_warnings;
 mod error;
+pub mod feedback;
 pub mod game;
 pub mod images;
 mod java_store;

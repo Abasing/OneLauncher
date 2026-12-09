@@ -26,8 +26,8 @@ use crate::view::{
         },
         settings::{
             SettingsAccounts, SettingsApis, SettingsAppearance, SettingsChangelog,
-            SettingsDeveloper, SettingsJava, SettingsKeybinds, SettingsLanguage, SettingsLauncher,
-            SettingsMinecraft, SettingsStorage, SettingsThemeEditor,
+            SettingsDeveloper, SettingsFeedback, SettingsJava, SettingsKeybinds, SettingsLanguage,
+            SettingsLauncher, SettingsMinecraft, SettingsStorage, SettingsThemeEditor,
         },
     },
     onboarding::{
@@ -141,8 +141,8 @@ pub enum Route {
                 SettingsDeveloper {},
                 #[route("/app/settings/changelog")]
                 SettingsChangelog {},
-                // #[route("/app/settings/feedback")]
-                // SettingsFeedback {},
+                #[route("/app/settings/feedback")]
+                SettingsFeedback {},
             #[end_layout]
         #[end_layout]
 
@@ -197,7 +197,7 @@ impl Route {
             Route::SettingsLanguage { .. } => t("oneclient.routes.settings_language"),
             Route::SettingsDeveloper { .. } => t("oneclient.routes.settings_developer"),
             Route::SettingsChangelog { .. } => t("oneclient.routes.settings_changelog"),
-            // Route::SettingsFeedback { .. } => "Feedback".to_string(),
+            Route::SettingsFeedback { .. } => t("oneclient.routes.settings_feedback"),
             Route::NotFound { .. } => t("oneclient.routes.not_found"),
         };
         title.to_string()

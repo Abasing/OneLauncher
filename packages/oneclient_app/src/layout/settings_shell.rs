@@ -83,6 +83,7 @@ pub enum SettingsTab {
     Language,
     DeveloperOptions,
     Changelog,
+    Feedback,
 }
 
 impl SettingsTab {
@@ -99,6 +100,7 @@ impl SettingsTab {
             Self::Language => t("oneclient.layout.settings.tab.language"),
             Self::DeveloperOptions => t("oneclient.layout.settings.tab.developer"),
             Self::Changelog => t("oneclient.layout.settings.tab.changelog"),
+            Self::Feedback => t("oneclient.layout.settings.tab.feedback"),
         }
     }
 
@@ -115,6 +117,7 @@ impl SettingsTab {
             Self::Language => IconType::Globe01,
             Self::DeveloperOptions => IconType::CodeSnippet02,
             Self::Changelog => IconType::RefreshCcw02,
+            Self::Feedback => IconType::MessageTextSquare01,
         }
     }
 
@@ -131,6 +134,7 @@ impl SettingsTab {
             Self::Language => Some(Route::SettingsLanguage {}),
             Self::DeveloperOptions => Some(Route::SettingsDeveloper {}),
             Self::Changelog => Some(Route::SettingsChangelog {}),
+            Self::Feedback => Some(Route::SettingsFeedback {}),
         }
     }
 }
@@ -160,7 +164,11 @@ fn groups() -> [SettingsGroup; 3] {
         },
         SettingsGroup {
             label: t("oneclient.layout.settings.group.about"),
-            tabs: &[SettingsTab::DeveloperOptions, SettingsTab::Changelog],
+            tabs: &[
+                SettingsTab::DeveloperOptions,
+                SettingsTab::Changelog,
+                SettingsTab::Feedback,
+            ],
         },
     ]
 }
@@ -180,6 +188,7 @@ fn route_tab(route: &Route) -> SettingsTab {
         Route::SettingsLanguage {} => SettingsTab::Language,
         Route::SettingsDeveloper {} => SettingsTab::DeveloperOptions,
         Route::SettingsChangelog {} => SettingsTab::Changelog,
+        Route::SettingsFeedback {} => SettingsTab::Feedback,
         _ => SettingsTab::Appearance,
     }
 }

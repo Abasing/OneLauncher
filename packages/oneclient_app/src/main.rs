@@ -80,6 +80,7 @@ impl App for OneClientApp {
                             startup.start_cloud_sync();
                             Actions::check_sessions();
                             microsoft_java::spawn_auto_install();
+                            oneclient_app::crash_report::spawn_prompt(startup.clone());
                         }
                         Err(err) => {
                             events::report_startup_failure(&station, &err);
@@ -285,6 +286,10 @@ fn main() {
             "a move of the game data folder never finished; staying on the old folder"
         );
     }
+
+    // Records panics to the logs directory so the next launch can offer to send
+    // them; installed before Sentry so its hook chains this one.
+    oneclient_core::feedback::install_crash_marker_hook();
 
     let _sentry_guard = oneclient_core::reporting::init(settings.crash_reporting);
 
