@@ -492,6 +492,8 @@ mod boot_repro_tests {
         PROBE_SINK.with(|cell| *cell.borrow_mut() = Some(Arc::clone(&sink)));
         STATION_SINK.with(|cell| *cell.borrow_mut() = None);
 
+        std::fs::create_dir_all("/tmp/oneclient-boot-probe").unwrap();
+
         let mut runner = TestingRunner::new(test_root, Size2D::new(1280., 800.), |_| {}, 1.0).0;
 
         // Boot until the real start_launcher reports ready
