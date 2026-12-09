@@ -311,14 +311,21 @@ mod tests {
 
     #[test]
     fn extra_paths_drop_blank_and_relative_entries() {
+        // The suite now runs on Windows too, where a leading `/` is not an
+        // absolute path - pick a sample that is absolute on every platform
+        let absolute = if cfg!(windows) {
+            r"C:\Program Data\shaders"
+        } else {
+            "/srv/shaders"
+        };
         let entries = vec![
             "  ".to_owned(),
             "relative/dir".to_owned(),
-            " /srv/shaders ".to_owned(),
+            format!(" {absolute} "),
         ];
         assert_eq!(
             parse_extra_paths(&entries),
-            vec![PathBuf::from("/srv/shaders")]
+            vec![PathBuf::from(absolute)]
         );
     }
 
