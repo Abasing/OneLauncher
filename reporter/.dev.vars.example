@@ -1,0 +1,10 @@
+# Copy to .dev.vars for local development (gitignored; never commit real values).
+# Fine-grained GitHub token: scope it to Abasing/OneLauncher, Issues: Read and write.
+GITHUB_TOKEN=github_pat_placeholder
+
+# 32+ random bytes, e.g.:
+#   node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+REPORTER_HMAC_SECRET=replace-with-long-random-secret
+
+# Optional: comma-separated allowlist of browser origins. Native clients omit Origin.
+# ALLOWED_ORIGINS=https://example.com
