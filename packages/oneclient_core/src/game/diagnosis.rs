@@ -212,13 +212,6 @@ const GRAPHICS_MARKERS: [&str; 3] = [
 
 #[must_use]
 pub fn diagnose(line: &str) -> Option<CrashDiagnosis> {
-    if let Some((option, experimental)) = unknown_jvm_option(line) {
-        return Some(CrashDiagnosis::UnknownJvmOption {
-            option,
-            experimental,
-        });
-    }
-
     let hit = |markers: &[&str]| markers.iter().any(|marker| line.contains(marker));
 
     if hit(&CORRUPT_ARCHIVE_MARKERS) {
@@ -1277,6 +1270,11 @@ mod tests {
 
     #[test]
     fn a_flag_java_does_not_know_is_named() {
+        let diagnose = |line: &str| {
+            let watch = CrashWatch::new();
+            watch.observe(line);
+            watch.take()
+        };
         for (line, option) in [
             (
                 "Unrecognized VM option 'UseCompactObjectHeaders'",

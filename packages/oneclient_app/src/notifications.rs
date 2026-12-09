@@ -536,15 +536,27 @@ impl GroupedTasks {
                 .copied()
                 .filter(|child| child.category.is_minecraft() == minecraft)
                 .collect();
+            let downloading = TaskPhase::Downloading.label();
             let phase = active
                 .iter()
                 .map(|child| child.phase)
-                .find(|phase| *phase != "Downloading")
-                .unwrap_or("Downloading");
-            if phase == TaskPhase::Downloading.label()
+                .find(|phase| *phase != downloading);
+            if phase.is_none()
                 && let Some(lead) = active.iter().max_by_key(|child| child.total)
             {
-                let more = active.len() - 1;
+                let count = |counts: &HashMap<TaskCategory, u64>, cat| {
+                    counts.get(cat).copied().unwrap_or(0)
+                };
+                let remaining: u64 = CATEGORY_ORDER
+                    .iter()
+                    .filter(|cat| cat.is_minecraft() == minecraft)
+                    .map(|cat| {
+                        count(&self.seen_count, cat)
+                            .max(count(&self.reserved_count, cat))
+                            .saturating_sub(count(&self.done_count, cat))
+                    })
+                    .sum();
+                let more = remaining.saturating_sub(1);
                 return Some(if more == 0 {
                     tf("oneclient.notifications.downloading", &[&lead.label])
                 } else {
@@ -554,7 +566,7 @@ impl GroupedTasks {
                     )
                 });
             }
-            let phase = localize_task_phase_label(phase);
+            let phase = phase.unwrap_or(downloading);
             return Some(if minecraft {
                 tf("oneclient.notifications.phase.minecraft", &[&phase])
             } else {
@@ -1289,7 +1301,9 @@ impl NotificationState {
                 {
                     *group.done_units.entry(task.category).or_default() += task.total;
                     *group.done_count.entry(task.category).or_default() += 1;
-                    group.last_done = Some(task.label);
+                    if task.phase == TaskPhase::Downloading.label() {
+                        group.last_done = Some(task.label);
+                    }
                 }
                 self.refresh_grouped_entry(inbox, session_id);
             }
@@ -1498,25 +1512,33 @@ mod grouped_download_name_tests {
 
     #[test]
     fn the_body_names_what_is_being_downloaded() {
-        let mut group = GroupedTasks {
-            children: HashMap::from([(Uuid::new_v4(), child("Sodium 0.5.8", 100))]),
-            ..Default::default()
-        };
+        let mut group = GroupedTasks::default();
+        group
+            .children
+            .insert(Uuid::new_v4(), child("Sodium 0.5.8", 100));
         assert_eq!(
             group.active_body().as_deref(),
             Some("Downloading Sodium 0.5.8")
         );
 
         group.children.insert(Uuid::new_v4(), child("Lithium", 40));
+        group.seen_count.insert(TaskCategory::Packages, 2);
         assert_eq!(
             group.active_body().as_deref(),
             Some("Downloading Sodium 0.5.8 and 1 more")
+        );
+
+        group.reserved_count.insert(TaskCategory::Packages, 10);
+        group.done_count.insert(TaskCategory::Packages, 3);
+        assert_eq!(
+            group.active_body().as_deref(),
+            Some("Downloading Sodium 0.5.8 and 6 more")
         );
     }
 
     #[test]
     fn the_body_says_what_finished_once_the_downloads_drain() {
-        let group = GroupedTasks {
+        let mut group = GroupedTasks {
             last_done: Some("Sodium 0.5.8".into()),
             ..Default::default()
         };
@@ -1525,14 +1547,8 @@ mod grouped_download_name_tests {
             Some("Downloaded Sodium 0.5.8")
         );
 
-        let group = GroupedTasks {
-            children: HashMap::from([(Uuid::new_v4(), child("Lithium", 40))]),
-            ..Default::default()
-        };
-        assert_eq!(
-            group.active_body().as_deref(),
-            Some("Downloading Lithium")
-        );
+        group.children.insert(Uuid::new_v4(), child("Lithium", 40));
+        assert_eq!(group.active_body().as_deref(), Some("Downloading Lithium"));
     }
 }
 
@@ -1888,10 +1904,7 @@ mod grouped_body_tests {
     #[test]
     fn an_import_shows_the_stage_it_is_in() {
         let importing = TaskPhase::Importing.label();
-        assert_eq!(
-            group(&[importing]).active_body().as_deref(),
-            Some("item 0")
-        );
+        assert_eq!(group(&[importing]).active_body().as_deref(), Some("item 0"));
         assert_eq!(
             group(&[importing, "Downloading"]).active_body().as_deref(),
             Some("Downloading item 1")
