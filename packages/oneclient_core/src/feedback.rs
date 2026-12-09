@@ -99,12 +99,7 @@ fn validate_endpoint(candidate: &str) -> Option<&'static str> {
 }
 
 fn platform() -> &'static str {
-    match std::env::consts::OS {
-        "windows" => "windows",
-        "linux" => "linux",
-        "macos" => "macos",
-        other => other,
-    }
+    std::env::consts::OS
 }
 
 #[derive(Debug, Serialize)]
@@ -231,22 +226,18 @@ pub fn installation_id() -> String {
         Err(_) => return Uuid::new_v4().to_string(),
     };
 
-    if let Ok(raw) = std::fs::read_to_string(&file) {
-        if let Ok(parsed) = serde_json::from_str::<InstallationFile>(&raw) {
-            if Uuid::parse_str(&parsed.installation_id).is_ok() {
-                return parsed.installation_id;
-            }
-        }
+    if let Ok(raw) = std::fs::read_to_string(&file)
+        && let Ok(parsed) = serde_json::from_str::<InstallationFile>(&raw)
+        && Uuid::parse_str(&parsed.installation_id).is_ok()
+    {
+        return parsed.installation_id;
     }
 
     let id = Uuid::new_v4().to_string();
-    match serde_json::to_string_pretty(&InstallationFile {
+    if let Ok(raw) = serde_json::to_string_pretty(&InstallationFile {
         installation_id: id.clone(),
     }) {
-        Ok(raw) => {
-            let _ = std::fs::write(&file, raw);
-        }
-        Err(_) => {}
+        let _ = std::fs::write(&file, raw);
     }
     id
 }
