@@ -1,55 +1,223 @@
 use freya::prelude::*;
+use oneclient_core::feedback::{self, ReportDraft, ReportKind};
 
-use crate::components::{Button, TextInput};
-use crate::layout::{SettingsShell, SettingsTab};
+use super::settings_page;
+use crate::Route;
+use crate::components::{Button, IconType, TextInput, toggle};
+use crate::hooks::use_dispatch;
+use crate::i18n::{t, tf};
+use crate::layout::SearchItem;
 use crate::theme::{colors, text_size};
+use crate::view::app::settings::section_header;
 
 #[derive(PartialEq)]
 pub struct SettingsFeedback;
 
+#[derive(PartialEq, Clone)]
+enum Status {
+    Idle,
+    Sending,
+    Filed { duplicate: bool, issue_url: String },
+    Failed(String),
+}
+
 impl Component for SettingsFeedback {
     fn render(&self) -> impl IntoElement {
-        SettingsShell::new(SettingsTab::Feedback, "Feedback")
+        let mut kind = use_state(|| ReportKind::Bug);
+        let mut title = use_state(String::new);
+        let mut description = use_state(String::new);
+        let attach_log = use_state(|| true);
+        let mut status = use_state(|| Status::Idle);
+        let dispatch = use_dispatch();
+        let configured = feedback::endpoint().is_some();
+
+        let busy = *status.read() == Status::Sending;
+        let can_send = configured
+            && !busy
+            && !title.read().trim().is_empty()
+            && !description.read().trim().is_empty();
+
+        let send = {
+            move |_| {
+                let draft = ReportDraft {
+                    kind: *kind.read(),
+                    title: title.read().trim().to_string(),
+                    description: description.read().trim().to_string(),
+                    diagnostics: attach_log.read().then(feedback::log_tail).flatten(),
+                };
+                status.set(Status::Sending);
+                let dispatch = dispatch.clone();
+                spawn_in_window(async move {
+                    match feedback::submit(&draft, env!("CARGO_PKG_VERSION")).await {
+                        Ok(submitted) => {
+                            let duplicate = submitted.already_reported;
+                            let issue_url = submitted.issue_url.clone();
+                            status.set(Status::Filed {
+                                duplicate,
+                                issue_url: issue_url.clone(),
+                            });
+                            title.set(String::new());
+                            description.set(String::new());
+                            dispatch
+                                .notify(t("oneclient.settings.feedback.success.title"))
+                                .body(tf(
+                                    "oneclient.settings.feedback.success.body",
+                                    &[&submitted.issue_number.to_string()],
+                                ))
+                                .toast_only()
+                                .send();
+                        }
+                        Err(err) => {
+                            status.set(Status::Failed(err.to_string()));
+                            dispatch
+                                .notify(t("oneclient.settings.feedback.failure.title"))
+                                .body(err.to_string())
+                                .error()
+                                .toast_only()
+                                .send();
+                        }
+                    }
+                });
+            }
+        };
+
+        settings_page()
             .child(
                 rect()
                     .vertical()
                     .width(Size::fill())
                     .spacing(4.)
-                    .padding(Gaps::new(0., 0., 8., 0.))
                     .child(
                         label()
-                            .text("Help us improve OneClient")
+                            .text(t("oneclient.settings.feedback.header"))
                             .font_size(text_size(16.))
                             .font_weight(FontWeight::SEMI_BOLD)
                             .color(colors::fg_primary()),
                     )
                     .child(
                         label()
-                            .text("Tell us what's working, what isn't, and what you'd like to see next.")
+                            .text(t("oneclient.settings.feedback.subheader"))
                             .font_size(text_size(12.))
                             .color(colors::fg_primary()),
                     ),
             )
-            .child(feedback_box())
+            .child(section_header(t("oneclient.settings.feedback.section")))
+            .child(
+                rect()
+                    .horizontal()
+                    .width(Size::fill())
+                    .spacing(8.)
+                    .child(if *kind.read() == ReportKind::Bug {
+                        Button::new()
+                            .primary()
+                            .on_press(move |_| kind.set(ReportKind::Bug))
+                            .text(t("oneclient.settings.feedback.kind.bug"))
+                    } else {
+                        Button::new()
+                            .on_press(move |_| kind.set(ReportKind::Bug))
+                            .text(t("oneclient.settings.feedback.kind.bug"))
+                    })
+                    .child(if *kind.read() == ReportKind::Feedback {
+                        Button::new()
+                            .primary()
+                            .on_press(move |_| kind.set(ReportKind::Feedback))
+                            .text(t("oneclient.settings.feedback.kind.feedback"))
+                    } else {
+                        Button::new()
+                            .on_press(move |_| kind.set(ReportKind::Feedback))
+                            .text(t("oneclient.settings.feedback.kind.feedback"))
+                    }),
+            )
+            .child(
+                TextInput::new(title)
+                    .placeholder(t("oneclient.settings.feedback.title.placeholder"))
+                    .width(Size::fill()),
+            )
+            .child(
+                TextInput::new(description)
+                    .multiline(true)
+                    .auto_grow(140.)
+                    .placeholder(t("oneclient.settings.feedback.description.placeholder"))
+                    .width(Size::fill()),
+            )
+            .child(
+                rect()
+                    .horizontal()
+                    .width(Size::fill())
+                    .spacing(8.)
+                    .cross_align(Alignment::Center)
+                    .child(toggle(attach_log))
+                    .child(
+                        label()
+                            .text(t("oneclient.settings.feedback.attach"))
+                            .font_size(text_size(12.))
+                            .color(colors::fg_primary()),
+                    ),
+            )
+            .child(status_area(&status, configured))
             .child(
                 rect()
                     .horizontal()
                     .width(Size::fill())
                     .main_align(Alignment::End)
-                    .padding(Gaps::new(12., 0., 0., 0.))
+                    .spacing(8.)
                     .child(
-                        Button::new().primary().text("Send Feedback"),
+                        Button::new()
+                            .primary()
+                            .disabled(!can_send)
+                            .on_press(send)
+                            .text(if busy {
+                                t("oneclient.settings.feedback.sending")
+                            } else {
+                                t("oneclient.settings.feedback.send")
+                            }),
                     ),
             )
             .into_element()
     }
 }
 
-fn feedback_box() -> impl IntoElement {
-    let feedback = use_state(String::new);
+fn status_area(status: &State<Status>, configured: bool) -> impl IntoElement {
+    let text: Option<String> = match &*status.read() {
+        Status::Idle if !configured => Some(t("oneclient.settings.feedback.disabled").to_string()),
+        Status::Idle | Status::Sending => None,
+        Status::Filed {
+            duplicate,
+            issue_url,
+        } => Some(if *duplicate {
+            tf("oneclient.settings.feedback.duplicate", &[issue_url])
+        } else {
+            tf("oneclient.settings.feedback.filed", &[issue_url])
+        }),
+        Status::Failed(message) => Some(tf(
+            "oneclient.settings.feedback.error",
+            &[&format_error(message)],
+        )),
+    };
 
-    TextInput::new(feedback)
-        .width(Size::fill())
-        .placeholder("Write your feedback here...")
-        .height(Size::px(160.))
+    let Some(text) = text else {
+        return rect().width(Size::fill()).height(Size::px(0.));
+    };
+
+    rect().horizontal().width(Size::fill()).child(
+        label()
+            .text(text)
+            .font_size(text_size(12.))
+            .color(colors::fg_primary()),
+    )
+}
+
+fn format_error(message: &str) -> String {
+    message.lines().next().unwrap_or(message).to_string()
+}
+
+inventory::submit! {
+    SearchItem {
+        id: "feedback.report",
+        icon: IconType::MessageTextSquare01,
+        title: "oneclient.settings.feedback.header",
+        description: "oneclient.layout.search.feedback.description",
+        keywords: &["feedback", "bug", "crash", "report", "issue", "github"],
+        route: Route::SettingsFeedback {},
+    }
 }
