@@ -6,7 +6,7 @@ use oneclient_core::settings::ViewLayout;
 
 use crate::components::{
     Button, ContextMenu, Icon, IconType, LocalImage, OverlayPopup, ScreenshotViewer, ScrollArea,
-    screenshot_context_menu,
+    copy_screenshot, screenshot_context_menu,
 };
 use crate::hooks::{
     ScreenshotAction, Selection, query_is_loading, try_cluster_screenshots,
@@ -591,16 +591,7 @@ impl Component for ScreenshotTile {
                                 IconType::Copy01,
                                 t("oneclient.common.copy"),
                                 copy_hover,
-                                move || {
-                                    crate::platform::copy_image_to_clipboard(copy_path.clone());
-                                    dispatch
-                                        .notify(t("oneclient.components.button.copied"))
-                                        .body(t("oneclient.components.screenshot_viewer.copied"))
-                                        .info()
-                                        .icon(IconType::ClipboardCheck)
-                                        .toast_only()
-                                        .send();
-                                },
+                                move || copy_screenshot(&dispatch, copy_path.clone()),
                             ),
                             action_chip(
                                 IconType::Folder,

@@ -139,7 +139,7 @@ async fn list_archives(root: &Path, content_type: ContentType) -> LauncherResult
         let is_zip = path
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("zip"));
-        if is_zip && tokio::fs::metadata(&path).await.is_ok_and(|m| m.is_file()) {
+        if is_zip && polyio::stat(&path).await.is_ok_and(|m| m.is_file()) {
             files.push(path);
         }
     }
@@ -291,6 +291,45 @@ mod tests {
         ] {
             assert!(!dst.join(skipped).exists(), "{skipped} should not be there");
         }
+    }
+
+    #[tokio::test]
+    async fn pack_listing_reads_only_the_pack_folder() {
+        let root = polyio::tempdir().await.expect("root dir");
+        let root = root.dir_path();
+
+        for file in [
+            "resourcepacks/Faithful 32x.zip",
+            "resourcepacks/LOUD.ZIP",
+            "resourcepacks/notes.txt",
+            "resourcepacks/unzipped/pack.mcmeta",
+            "resourcepacks/nested/inner.zip",
+            "shaderpacks/BSL_v8.2.09.zip",
+            "shaderpacks/BSL_v8.2.09.zip.txt",
+            "mods/sodium.jar",
+            "saves/world/level.dat",
+            "options.txt",
+        ] {
+            let path = root.join(file);
+            polyio::create_dir_all(path.parent().unwrap())
+                .await
+                .unwrap();
+            polyio::write(path, file.as_bytes().to_vec()).await.unwrap();
+        }
+
+        let packs = list_archives(root, ContentType::ResourcePack)
+            .await
+            .unwrap();
+        assert_eq!(
+            packs,
+            vec![
+                root.join("resourcepacks/Faithful 32x.zip"),
+                root.join("resourcepacks/LOUD.ZIP"),
+            ]
+        );
+
+        let shaders = list_archives(root, ContentType::Shader).await.unwrap();
+        assert_eq!(shaders, vec![root.join("shaderpacks/BSL_v8.2.09.zip")]);
     }
 
     #[tokio::test]
