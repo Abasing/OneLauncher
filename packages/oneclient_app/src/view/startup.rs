@@ -313,34 +313,33 @@ mod boot_repro_tests {
     /// radio writes behave exactly like a real boot
     fn test_root() -> impl IntoElement {
         let station = use_provide_station(AppState::default);
-        STATION_SINK.with(|cell| *cell.borrow_mut() = Some(station.clone()));
+        STATION_SINK.with(|cell| *cell.borrow_mut() = Some(station));
 
         let (signals_tx, signals_rx) = tokio::sync::mpsc::unbounded_channel();
         let (events_bus, events_rx) = oneclient_events::EventBus::channel();
         let actions = use_hook(move || {
-            let actions = Actions::new(station.clone(), signals_tx, events_bus.clone());
+            let actions = Actions::new(station, signals_tx, events_bus.clone());
 
             spawn_global(
                 EventPump {
                     events: events_rx,
                     signals: signals_rx,
-                    station: station.clone(),
+                    station,
                     actions: actions.clone(),
                 }
                 .run(),
             );
 
             let startup = actions.clone();
-            let boot_station = station.clone();
             spawn_global(async move {
-                match crate::events::start_launcher(boot_station, events_bus).await {
+                match crate::events::start_launcher(station, events_bus).await {
                     Ok(()) => {
                         startup.sync_bundles();
                         startup.start_cloud_sync();
                         Actions::check_sessions();
                     }
                     Err(err) => {
-                        crate::events::report_startup_failure(&boot_station, &err);
+                        crate::events::report_startup_failure(&station, &err);
                     }
                 }
             });
@@ -504,7 +503,7 @@ mod boot_repro_tests {
                 break;
             }
         }
-        let _ = runner.render_to_file("/tmp/oneclient-boot-probe/real-boot.png");
+        runner.render_to_file("/tmp/oneclient-boot-probe/real-boot.png");
         eprintln!("[boot] ready={ready} probe={:?}", sink.lock().unwrap().last);
 
         // Provision exactly like the first ever run of the launcher did
@@ -514,17 +513,14 @@ mod boot_repro_tests {
                 return;
             };
             let _ = state.auth.add_offline_account("Abasing".to_string()).await;
+            let global = state.settings.read().global_game_settings.clone();
             for name in ["Fresh 1.8.9", "Fresh 1.21.1"] {
                 let options = oneclient_core::clusters::CreateClusterOptions::new(
                     name,
                     "1.8.9",
                     oneclient_common::domain::GameLoader::Fabric,
                 );
-                if let Err(err) = state
-                    .clusters
-                    .create(&state.settings.read().global_game_settings, options)
-                    .await
-                {
+                if let Err(err) = state.clusters.create(&global, options).await {
                     eprintln!("[boot] cluster create failed: {err:#}");
                 }
             }
@@ -537,7 +533,7 @@ mod boot_repro_tests {
 
         // Complete onboarding the way an existing install has it
         STATION_SINK.with(|cell| {
-            let mut station = cell.borrow().expect("station must be provided").clone();
+            let mut station = cell.borrow().expect("station must be provided");
             let mut guard = station.write_channel(AppChannel::Settings);
             guard.settings.settings.seen_onboarding = true;
             guard.settings.settings.accepted_tos_version = u32::MAX;
@@ -547,7 +543,7 @@ mod boot_repro_tests {
 
         // Give the splash the time to hand over to Home
         runner.poll_n(Duration::from_millis(16), 500);
-        let _ = runner.render_to_file("/tmp/oneclient-boot-probe/real-home.png");
+        runner.render_to_file("/tmp/oneclient-boot-probe/real-home.png");
 
         let probe = sink.lock().unwrap().clone();
         PROBE_SINK.with(|cell| *cell.borrow_mut() = None);
