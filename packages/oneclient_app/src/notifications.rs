@@ -1538,8 +1538,10 @@ mod grouped_download_name_tests {
 
     #[test]
     fn the_body_says_what_finished_once_the_downloads_drain() {
-        let mut group = GroupedTasks::default();
-        group.last_done = Some("Sodium 0.5.8".into());
+        let mut group = GroupedTasks {
+            last_done: Some("Sodium 0.5.8".into()),
+            ..Default::default()
+        };
         assert_eq!(
             group.active_body().as_deref(),
             Some("Downloaded Sodium 0.5.8")
