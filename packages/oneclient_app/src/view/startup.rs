@@ -136,6 +136,8 @@ impl Component for Startup {
             if !heading_to_onboarding || !launcher.fetching {
                 // Raise the splash curtain so the hard route swap is hidden until Home settles onboarding animates itself
                 if !heading_to_onboarding && !heading_to_terms {
+                    #[cfg(test)]
+                    boot_repro_tests::mark_curtain_raised();
                     let mut active = splash.active;
                     let mut home_ready = splash.home_ready;
                     home_ready.set(false);
@@ -435,6 +437,20 @@ mod boot_repro_tests {
             const { std::cell::RefCell::new(None) };
         static STATION_SINK: std::cell::RefCell<Option<RadioStation<AppState, AppChannel>>> =
             const { std::cell::RefCell::new(None) };
+    }
+
+    /// Called by the splash when it raises the curtain right before handing over
+    /// to the destination route. The probe component only re-renders on
+    /// Launcher-channel writes, and the only write that used to come after the
+    /// handover was the bundle sync finishing, so the observation waited on
+    /// network I/O unrelated to what this test checks and went stale whenever
+    /// that sync was slow or unreachable.
+    pub(super) fn mark_curtain_raised() {
+        PROBE_SINK.with(|cell| {
+            if let Some(sink) = cell.borrow().as_ref() {
+                sink.lock().unwrap().ever_handover = true;
+            }
+        });
     }
 
     fn station_ready() -> bool {
