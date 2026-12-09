@@ -75,3 +75,33 @@ jobs:
 
       - name: Test
         run: cargo test --workspace
+
+  # The Windows-only code paths (WGL present probe, tray subclassing, named-pipe
+  # IPC) compile only on Windows, so the Linux job above never exercises them.
+  # The Dec 9 dev build shipped a hang in the WGL probe that no Linux test could
+  # reach - this job runs the same suite where those cfg blocks actually compile
+  # and run. No clippy here: the lint gate stays on Linux until the
+  # Windows-only code is lint-clean.
+  windows-tests:
+    name: test (windows-x86_64)
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.0.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Rust
+        uses: ./.github/actions/setup-rust
+        with:
+          save-cache: true
+          restore-cache: true
+          # Separate namespace: Windows debug artifacts must not mix with the
+          # Linux job's caches or the release workflows' caches.
+          cache-namespace: ci-cache-windows
+
+      - name: Test
+        run: cargo test --workspace
