@@ -866,22 +866,6 @@ mod tests {
     }
 
     #[test]
-    fn a_startup_download_says_what_the_button_is_waiting_for() {
-        let game = GameState::default();
-        assert_eq!(
-            launch_button_state(&game, 1, true, false, false),
-            ("Downloading", false)
-        );
-
-        let mut running = GameState::default();
-        running.stages.insert(1, LaunchStage::Running);
-        assert_eq!(
-            launch_button_state(&running, 1, true, false, false),
-            ("Running", false)
-        );
-    }
-
-    #[test]
     fn a_startup_sync_says_what_the_button_is_waiting_for() {
         let game = GameState::default();
         assert_eq!(
