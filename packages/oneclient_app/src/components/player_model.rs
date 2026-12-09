@@ -1042,11 +1042,11 @@ fn draw(
 
 fn glow_sheet(glow: &SkImage, size: [u32; 2], frames: u32) -> Option<SkImage> {
     let [w, h] = [glow.width() as u32, glow.height() as u32];
+    if [w, h] == size {
+        return Some(glow.clone());
+    }
     if w != size[0] || h * frames != size[1] {
         return None;
-    }
-    if frames == 1 {
-        return Some(glow.clone());
     }
     let mut surface = surfaces::raster_n32_premul((size[0] as i32, size[1] as i32))?;
     let canvas = surface.canvas();
@@ -1094,6 +1094,7 @@ mod tests {
                 file("animations/wave.animation.json", clip),
             ],
             None,
+            false,
         )
         .unwrap();
         assert!(emote.engine.is_some());
@@ -1128,6 +1129,7 @@ mod tests {
                 file("textures/particle/spark.png", png.into_inner()),
             ],
             None,
+            false,
         )
         .unwrap();
 
@@ -1161,7 +1163,7 @@ mod tests {
                 file("ufo.geo.json", geometry),
                 file("pet.json", r#"{"archetype":"flying"}"#),
             ];
-            CosmeticBundle::read(files, None).unwrap()
+            CosmeticBundle::read(files, None, false).unwrap()
         };
         let load = |solo| {
             let mut player = Player::default();

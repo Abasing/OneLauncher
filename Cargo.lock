@@ -4921,6 +4921,7 @@ dependencies = [
  "futures-lite",
  "futures-util",
  "htmd",
+ "oneclient_cluster",
  "oneclient_common",
  "oneclient_db",
  "oneclient_events",
