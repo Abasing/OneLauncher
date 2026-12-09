@@ -509,16 +509,6 @@ export default {
         return json({ error: "Content-Type must be application/json", requestId }, 415, corsHeaders);
       }
 
-      // Temporary diagnostic for the 503 investigation. Logs only whether
-      // each required entry is present; never logs any value.
-      console.log("Config presence check", {
-        requestId,
-        GITHUB_TOKEN: Boolean(env.GITHUB_TOKEN),
-        REPORTER_HMAC_SECRET: Boolean(env.REPORTER_HMAC_SECRET),
-        REPORTS: Boolean(env.REPORTS),
-        IP_RATE_LIMITER: Boolean(env.IP_RATE_LIMITER),
-      });
-
       if (!env.GITHUB_TOKEN || !env.REPORTER_HMAC_SECRET ||
           !env.REPORTS || !env.IP_RATE_LIMITER) {
         throw new ApiError("Worker is not fully configured", 503);
