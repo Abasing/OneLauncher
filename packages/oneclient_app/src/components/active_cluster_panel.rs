@@ -30,10 +30,11 @@ impl Component for ActiveClusterPanel {
 
         let clusters = settled_or_loading(&clusters_query).unwrap_or_default();
 
-        let sorted = sort_clusters_for_home_pinned(
-            clusters,
-            &use_settings_snapshot().settings.pinned_cluster_ids,
-        );
+        // One snapshot for the whole render: the settings hook below the empty
+        // state's early return would only run once a cluster is active, and a
+        // component that mounted without it grows hook slots and panics
+        let settings = use_settings_snapshot();
+        let sorted = sort_clusters_for_home_pinned(clusters, &settings.settings.pinned_cluster_ids);
 
         if active_id.read().is_none()
             && let Some(first) = sorted.first()
@@ -98,9 +99,7 @@ impl Component for ActiveClusterPanel {
         let cluster_id = cluster.id;
         let syncing = launch_syncing(&launcher, cluster.uses_bundles());
         let shared_dir_taken = shared_dir_taken(&game, &sorted, cluster_id);
-        let allow_duplicate = use_settings_snapshot()
-            .settings
-            .allow_parallel_running_clusters;
+        let allow_duplicate = settings.settings.allow_parallel_running_clusters;
 
         rect()
             .vertical()

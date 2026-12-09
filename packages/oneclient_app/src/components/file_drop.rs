@@ -175,21 +175,24 @@ impl Component for FileDropOverlay {
         let files = self.pending.read().clone();
         let skip_prompt = use_settings_snapshot().settings.skip_file_drop_prompt;
 
-        if !files.is_empty() {
-            let clusters: Vec<Cluster> = settled_or_loading(&clusters_query).unwrap_or_default();
-            let target = route_target(&route);
-            let cluster_id = target
-                .map(|(id, _)| id)
-                .or(*active_cluster.peek())
-                .or_else(|| clusters.first().map(|c| c.id));
-            let worlds_query = use_cluster_worlds(cluster_id.unwrap_or_default());
-            let worlds: Vec<String> = try_cluster_worlds(&worlds_query)
-                .unwrap_or_default()
-                .into_iter()
-                .map(|w| w.folder_name)
-                .collect();
-            let remembered_world = use_datapack_world();
+        // The worlds hooks run on every render: the overlay mounts before any
+        // file is pending, so calling them only inside the drop branch would
+        // grow hook slots on the first drop and panic
+        let clusters: Vec<Cluster> = settled_or_loading(&clusters_query).unwrap_or_default();
+        let target = route_target(&route);
+        let cluster_id = target
+            .map(|(id, _)| id)
+            .or(*active_cluster.peek())
+            .or_else(|| clusters.first().map(|c| c.id));
+        let worlds_query = use_cluster_worlds(cluster_id.unwrap_or_default());
+        let worlds: Vec<String> = try_cluster_worlds(&worlds_query)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|w| w.folder_name)
+            .collect();
+        let remembered_world = use_datapack_world();
 
+        if !files.is_empty() {
             if skip_prompt
                 && auto_import_dropped(
                     &files,
