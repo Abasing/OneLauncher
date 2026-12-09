@@ -92,12 +92,17 @@ async fn imported_packs_show_their_own_icon_and_a_plain_name() {
         .unwrap();
     let cached = paths::data_dir().unwrap().join(&row.path);
     let moved = scratch.dir_path().join("moved.zip");
-    std::fs::rename(&cached, &moved).unwrap();
+    // The scratch dir can sit on another drive than the data dir (the Windows
+    // runners put the workspace on a different volume), so the move is
+    // copy+remove instead of rename, which cannot cross drives
+    std::fs::copy(&cached, &moved).unwrap();
+    std::fs::remove_file(&cached).unwrap();
     let missing = fetch_package_meta(&ctx, ProviderId::Local, &ids)
         .await
         .unwrap();
     assert!(!missing.contains_key(&row.hash));
-    std::fs::rename(&moved, &cached).unwrap();
+    std::fs::copy(&moved, &cached).unwrap();
+    std::fs::remove_file(&moved).unwrap();
     let meta = fetch_package_meta(&ctx, ProviderId::Local, &ids)
         .await
         .unwrap()
