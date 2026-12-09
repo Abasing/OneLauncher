@@ -38,8 +38,15 @@ pub fn use_player_skin(uuid: String) -> (Bytes, bool) {
     let custom_url_query = super::use_cached_image(custom_url.clone(), 256);
     let custom_path_query =
         super::use_local_image(custom_path.clone().unwrap_or_default(), 256, false, false);
+    let skin_query = super::use_cached_image(skin_url.clone(), 256);
 
-    if custom_skin.is_some() {
+    let steve = use_memo(|| AppAssets::get_bytes("steve.png").unwrap_or_default());
+    let alex = use_memo(|| AppAssets::get_bytes("alex.png").unwrap_or_default());
+
+    // Every hook runs on every render: this hook mounted through the custom-skin
+    // return would grow hook slots when that skin stops loading and panic. The
+    // early return below reads only values, it calls no hooks.
+    let custom_bytes = if custom_skin.is_some() {
         let bytes = if custom_url.is_some() {
             crate::hooks::loaded_image(custom_url.as_deref(), &custom_url_query)
                 .map(|(_, bytes)| bytes)
@@ -48,17 +55,13 @@ pub fn use_player_skin(uuid: String) -> (Bytes, bool) {
         } else {
             None
         };
-
-        if let Some(bytes) = bytes {
-            let slim = custom_is_slim.unwrap_or(false);
-            return (bytes, slim);
-        }
+        bytes.map(|bytes| (bytes, custom_is_slim.unwrap_or(false)))
+    } else {
+        None
+    };
+    if let Some((bytes, slim)) = custom_bytes {
+        return (bytes, slim);
     }
-
-    let skin_query = super::use_cached_image(skin_url.clone(), 256);
-
-    let steve = use_memo(|| AppAssets::get_bytes("steve.png").unwrap_or_default());
-    let alex = use_memo(|| AppAssets::get_bytes("alex.png").unwrap_or_default());
 
     let default_slim = (java_string_hash(&uuid) & 1) == 1;
 
