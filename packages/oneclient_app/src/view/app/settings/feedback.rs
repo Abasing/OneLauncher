@@ -1,5 +1,7 @@
 use freya::prelude::*;
-use oneclient_core::feedback::{self, ReportDraft, ReportKind};
+use oneclient_core::feedback::{
+    self, MAX_DESCRIPTION_CHARS, MAX_TITLE_CHARS, ReportDraft, ReportKind,
+};
 
 use super::settings_page;
 use crate::Route;
@@ -32,10 +34,38 @@ impl Component for SettingsFeedback {
         let configured = feedback::endpoint().is_some();
 
         let busy = *status.read() == Status::Sending;
+        let title_count = title.read().chars().count();
+        let description_count = description.read().chars().count();
+        let title_over = title_count > MAX_TITLE_CHARS;
+        let description_over = description_count > MAX_DESCRIPTION_CHARS;
         let can_send = configured
             && !busy
+            && !title_over
+            && !description_over
             && !title.read().trim().is_empty()
             && !description.read().trim().is_empty();
+
+        // Explain why the report cannot be sent yet instead of only disabling
+        // the button: incomplete input, or input past the limits the service
+        // accepts.
+        let validation_hint: Option<String> = if !configured || busy {
+            None
+        } else if title_over {
+            Some(tf(
+                "oneclient.settings.feedback.validation.title_too_long",
+                &[&title_count],
+            ))
+        } else if description_over {
+            Some(tf(
+                "oneclient.settings.feedback.validation.description_too_long",
+                &[&description_count],
+            ))
+        } else if title.read().trim().is_empty() || description.read().trim().is_empty() {
+            Some(t("oneclient.settings.feedback.validation.incomplete").to_string())
+        } else {
+            None
+        };
+        let input_invalid = title_over || description_over;
 
         let send = {
             move |_| {
@@ -129,16 +159,32 @@ impl Component for SettingsFeedback {
                     }),
             )
             .child(
-                TextInput::new(title)
-                    .placeholder(t("oneclient.settings.feedback.title.placeholder"))
-                    .width(Size::fill()),
+                rect()
+                    .vertical()
+                    .width(Size::fill())
+                    .child(
+                        TextInput::new(title)
+                            .placeholder(t("oneclient.settings.feedback.title.placeholder"))
+                            .width(Size::fill()),
+                    )
+                    .child(char_counter(title_count, MAX_TITLE_CHARS, title_over)),
             )
             .child(
-                TextInput::new(description)
-                    .multiline(true)
-                    .auto_grow(140.)
-                    .placeholder(t("oneclient.settings.feedback.description.placeholder"))
-                    .width(Size::fill()),
+                rect()
+                    .vertical()
+                    .width(Size::fill())
+                    .child(
+                        TextInput::new(description)
+                            .multiline(true)
+                            .auto_grow(140.)
+                            .placeholder(t("oneclient.settings.feedback.description.placeholder"))
+                            .width(Size::fill()),
+                    )
+                    .child(char_counter(
+                        description_count,
+                        MAX_DESCRIPTION_CHARS,
+                        description_over,
+                    )),
             )
             .child(
                 rect()
@@ -154,6 +200,7 @@ impl Component for SettingsFeedback {
                             .color(colors::fg_primary()),
                     ),
             )
+            .child(validation_area(validation_hint, input_invalid))
             .child(status_area(&status, configured))
             .child(
                 rect()
@@ -175,6 +222,55 @@ impl Component for SettingsFeedback {
             )
             .into_element()
     }
+}
+
+fn char_counter(count: usize, max: usize, over: bool) -> impl IntoElement {
+    if count == 0 {
+        return rect()
+            .width(Size::fill())
+            .height(Size::px(0.))
+            .into_element();
+    }
+
+    rect()
+        .horizontal()
+        .width(Size::fill())
+        .main_align(Alignment::End)
+        .child(
+            label()
+                .text(tf("oneclient.settings.feedback.count", &[&count, &max]))
+                .font_size(text_size(12.))
+                .color(if over {
+                    colors::danger()
+                } else {
+                    colors::fg_secondary()
+                }),
+        )
+        .into_element()
+}
+
+fn validation_area(hint: Option<String>, invalid: bool) -> impl IntoElement {
+    let Some(text) = hint else {
+        return rect()
+            .width(Size::fill())
+            .height(Size::px(0.))
+            .into_element();
+    };
+
+    rect()
+        .horizontal()
+        .width(Size::fill())
+        .child(
+            label()
+                .text(text)
+                .font_size(text_size(12.))
+                .color(if invalid {
+                    colors::danger()
+                } else {
+                    colors::fg_secondary()
+                }),
+        )
+        .into_element()
 }
 
 fn status_area(status: &State<Status>, configured: bool) -> impl IntoElement {
