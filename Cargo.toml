@@ -204,3 +204,23 @@ codegen-units = 16
 debug = true
 lto = false
 strip = false
+
+[patch.crates-io]
+freya = { git = "https://github.com/Abasing/freya", rev = "5b2a0064db9ee4bb1cda65f8b46d048b485f1b91" }
+freya-android = { git = "https://github.com/Abasing/freya", rev = "5b2a0064db9ee4bb1cda65f8b46d048b485f1b91" }
+freya-animation = { git = "https://github.com/Abasing/freya", rev = "5b2a0064db9ee4bb1cda65f8b46d048b485f1b91" }
+freya-borderless-plugin = { git = "https://github.com/Abasing/freya", rev = "5b2a0064db9ee4bb1cda65f8b46d048b485f1b91" }
+freya-clipboard = { git = "https://github.com/Abasing/freya", rev = "5b2a0064db9ee4bb1cda65f8b46d048b485f1b91" }
+freya-components = { git = "https://github.com/Abasing/freya", rev = "5b2a0064db9ee4bb1cda65f8b46d048b485f1b91" }
+freya-core = { git = "https://github.com/Abasing/freya", rev = "5b2a0064db9ee4bb1cda65f8b46d048b485f1b91" }
+freya-edit = { git = "https://github.com/Abasing/freya", rev = "5b2a0064db9ee4bb1cda65f8b46d048b485f1b91" }
+freya-engine = { git = "https://github.com/Abasing/freya", rev = "5b2a0064db9ee4bb1cda65f8b46d048b485f1b91" }
+freya-markdown = { git = "https://github.com/Abasing/freya", rev = "5b2a0064db9ee4bb1cda65f8b46d048b485f1b91" }
+freya-metrics-plugin = { git = "https://github.com/Abasing/freya", rev = "5b2a0064db9ee4bb1cda65f8b46d048b485f1b91" }
+freya-query = { git = "https://github.com/Abasing/freya", rev = "5b2a0064db9ee4bb1cda65f8b46d048b485f1b91" }
+freya-radio = { git = "https://github.com/Abasing/freya", rev = "5b2a0064db9ee4bb1cda65f8b46d048b485f1b91" }
+freya-router = { git = "https://github.com/Abasing/freya", rev = "5b2a0064db9ee4bb1cda65f8b46d048b485f1b91" }
+freya-router-macro = { git = "https://github.com/Abasing/freya", rev = "5b2a0064db9ee4bb1cda65f8b46d048b485f1b91" }
+freya-sdk = { git = "https://github.com/Abasing/freya", rev = "5b2a0064db9ee4bb1cda65f8b46d048b485f1b91" }
+freya-testing = { git = "https://github.com/Abasing/freya", rev = "5b2a0064db9ee4bb1cda65f8b46d048b485f1b91" }
+freya-winit = { git = "https://github.com/Abasing/freya", rev = "5b2a0064db9ee4bb1cda65f8b46d048b485f1b91" }
