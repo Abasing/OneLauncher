@@ -1,3 +1,164 @@
+## 2.15.0 (2026-12-12)
+
+### Features
+
+- An Environment Variables row lands in the Minecraft settings and per-cluster settings: extra KEY=value pairs reach the game process alongside the JVM and game arguments
+- Add optional game sandboxing (Linux, Windows, macOS) built on modrinth-sandbox
+- Added GameMode and MangoHud toggles to the Minecraft settings on Linux
+- Added Homebrew installation for OneClient on macOS
+- New keybinds to go back and forward, start, stop and edit an instance, and open Home, Versions, Browse and Wardrobe with Ctrl/Cmd+1 to 4. A new Keybinds page in settings lists them, lets you change each one or turn it off, and hides the keycaps shown on Launch buttons, tooltips and the menu's Settings row
+- Offline and non-premium friendly launching: offline accounts can be created without a Microsoft sign-in (onboarding, account switcher and Settings), unusual offline usernames warn instead of blocking, launches proceed without internet when version metadata is already cached, instances with their own folder can run twice concurrently (setting: "Run multiple instances"), offline accounts get custom skins and capes rendered by the launcher, and the home screen supports pinned versions in a custom order (right-click a card)
+- A Bring Over Your Setup section in Launcher settings re-runs the import from other Minecraft launchers on demand, copying only what the launcher is missing
+- The Versions page gains Version (newest) and Version (oldest) sorting that orders Minecraft versions numerically instead of alphabetically; snapshots sort last
+- Bring the fork up to upstream OneClient 2.14.1. Highlights: the account you switch to in-game is now picked up by the launcher; bundles that fail to download retry in the background; damaged mod jars are re-downloaded before launch and named in the crash dialog; wardrobe nameplates, effects, tails and gift codes; modpack browser overrides; a native Windows ARM64 build; Vulkan rendering on Windows on ARM; the shared resource pack and shader folders work in custom instances; the default memory follows the machine's RAM again; Litematica support; plus the Abasing Edition fixes and features this fork carries, re-applied on top.
+
+### Fixes
+
+- The launcher brands itself as OneClient Abasing Edition in the window title, installer metadata and updater prompts, and the updater watches this repository's releases instead of Polyfrost's
+- The launcher's English copy now refers to itself as OneClient Abasing Edition throughout the settings, onboarding, clusters and tray menus, and the Linux desktop entry carries the new name; import and export prompts that also name other launchers keep the plain OneClient format name
+- The installer metadata and website links now point at this repository, and the Discord presence and API user agents identify the build as OneClient Abasing Edition
+- The "Account added" notification now follows the launcher language
+- The edit button on an account in Settings now opens the wardrobe instead of doing nothing
+- A light and dark app icon pick is available in the appearance settings
+- The Appearance settings page gains a Language row that jumps straight to the Language settings tab
+- "Check for Updates" asks before it applies bundle mod updates, controlled by a Minecraft settings toggle that defaults to on
+- The AUR package now ships the desktop entry under the same name as the deb and rpm packages, so the running window matches it and the taskbar shows an icon
+- Launcher settings gain the automatic update toggle; with it off the launcher asks before installing each update
+- Stability: the bisect tests no longer race each other for the ops mutex when run in parallel
+- The live game log keeps only the newest lines in memory (20,000 by default, configurable in Developer settings with 0 keeping the whole session); the full log is always written to disk
+- The Browse results summary says "1 result" instead of "1 results" when a search has a single hit
+- Bundle updates applied before a launch now report what changed in a notification with a View changes action, instead of leaving only the silent Complete entry behind
+- Fixed bundle updates switching off a mod you already run by [Wyvest](https://github.com/Wyvest)
+- Name the mods a finished bundle update changed in its notification
+- A bundle update that arrives while the mod is switched off takes over from an older copy of the same mod the user added by hand, instead of stacking both
+- Capes with a glow layer show it in the wardrobe preview
+- Migrating to a new instance now carries over the OneClient bundle mods you switched off or removed, and mods added from disk stay as they were instead of coming back enabled
+- The storage manager now also clears files a mod filled into natives folders, and an unresolved loader version keeps every natives folder of that Minecraft version instead of skipping the sweep
+- Turned off the Sync to Cloud toggle while cloud sync is not available yet by [Wyvest](https://github.com/Wyvest)
+- The folder button on the cluster page header opens the instance's own folder, matching the Versions page row button, instead of the shared group folder that shared-cluster instances used to land in
+- Context menus close themselves when another popup opens on top of them, so a menu can no longer hide behind the new-instance prompt or other modals
+- The update notification for rpm installs from the COPR now says to update through dnf instead of pointing at the GitHub releases page
+- Crash reports can be sent from the launcher: after a panic a prompt offers to send a report on the next launch, and a new Settings → Feedback page files bug reports and feedback with an optional log attachment
+- Crash reports stop blaming the game and its mod loaders in the suspected mods list, and a corrupt archive that follows a skipped resource pack no longer looks like the crash cause
+- The Windows CRT bundling script validates Cargo.toml and its patch markers before it clears the old output directory, so a bad input no longer destroys the previous bundle
+- Ctrl/Cmd+K focuses the search bar on screen, like Ctrl/Cmd+F and Ctrl/Cmd+L
+- Modpacks whose pack file CurseForge does not let launchers download now say so instead of failing with "Invalid URL: relative URL without a base"
+- Ask CurseForge for the download url when a file's metadata has none, instead of failing the install right away
+- The date range picker builds its "Month Year" heading through a locale key with numbered placeholders so translations can order the words the way their language does
+- OneClient installed from the .deb can now update itself in the app instead of only showing a link to the releases page
+- Default OneClient clusters no longer offer the Edit button, matching the branded treatment the rest of the launcher gives them
+- Fixed the OneClient logo missing from the Discord status by [realvossis](https://github.com/realvossis)
+- The Discord presence uses the OneClient logo asset instead of the old OneLauncher one
+- Added setting to not ask for switching accounts on cluster when trying to launch on different account then before by [rozwader](https://github.com/rozwader)
+- The add-files dialog gains a don't-ask-again checkbox: future drops install straight into the default cluster with the inferred types, and the launcher settings can turn the prompt back on
+- Duplicate an instance from its menu, copying its content into a new one
+- The chat picker offers the in-game emoji set with searchable shortcodes
+- Mods built for a different game version are flagged in the package manager and the compatible build is offered
+- On Wayland-only sessions the game is started with Wayland GLFW hints instead of failing to reach X11
+- Fixed a black launcher window on some Windows OpenGL drivers
+- Bundle updates and migrations keep pinned packages on instead of failing to compile, and offer the matching build when a pinned copy is missing
+- Report a dropped or added mod file the instance already has linked as "Already installed" instead of storing and listing it as newly added
+- The import warning footer wraps its buttons to a second line when they don't fit, instead of squeezing the rightmost button into one-letter-per-line text
+- Import the jars inside a zip dropped or added as a mod, instead of storing the zip itself
+- Migration now imports resource packs and shader packs from the old launcher's Minecraft folder, and the package manager shows them
+- Import resource packs and shaders from your Minecraft folder with the "From Minecraft" button by [Wyvest](https://github.com/Wyvest)
+- The Windows installer carries the launcher's icon instead of the stock NSIS one, and the single-instance endpoint is this fork's own so a running Polyfrost OneClient no longer swallows the launch
+- Java 25 builds older than 25.0.5 are replaced with a newer one, since they have G1 bugs that corrupt the heap and crash the game
+- Java downloads that publish a checksum resume after a dropped connection, and a failed Java download lets you pick another vendor or a folder instead of failing the launch by [Wyvest](https://github.com/Wyvest)
+- Deleted Java installs and deleted instances no longer linger in the Java list or block removing Java
+- Name the Java flag that stops the game starting. by [Wyvest](https://github.com/Wyvest)
+- Mods dropped into the mods folder by hand are kept across syncs when the cache already knows them, instead of being re-imported or dropped
+- The shared logs folder is kept after the game closes instead of being unlinked, so logs stay readable while another cluster holds the folder
+- Keep both loader builds of a mod when Kilt (Fabric) or Sinytra Connector (NeoForge, and Forge on 1.20.1) is installed, so a library such as ResourcefulLib no longer replaces its other build
+- The launch button reads Downloading while the startup bundle download is still blocking the launch, instead of repeating the launch label
+- Serve Polyfrost's Java 25 build on macOS 10.14/10.15 instead of falling straight back to Mojang's older runtimes
+- Start maximized now works on Linux X11 window managers
+- Recent Minecraft versions now start on Linux Wayland sessions that have no X server (no DISPLAY set) by [Wyvest](https://github.com/Wyvest)
+- The live log gains the thread dump button, so a frozen game can be captured without leaving the streaming view
+- A loader version you pick in instance settings is kept when you launch
+- A jar added from disk that matches an online project now only lands under the provider when the matched build actually fits the cluster's game version and loader; otherwise the file stays a local mod
+- Show the pack.png and a plain name for local resource packs by [Wyvest](https://github.com/Wyvest)
+- Hardcoded notification and phase badge text (downloading, verifying, extracting, installing phases) is now translated
+- The live log gains a jump to bottom button, and re-enabling auto-scroll from mid-log now lands on the newest line instead of waiting for the next one to arrive
+- Dev and release builds for Intel macOS no longer fail at the icon step: runners older than the macOS 26 SDK cannot compile the Icon Composer catalog at all, so they now ship the prebuilt icns instead (macOS 26 only runs on Apple silicon, so the Intel bundles never read the catalog).
+- The macOS x86_64 dev build runs on the Intel runner pool instead of queuing behind the ARM runners, so dev releases stop going out without an Intel macOS package
+- On macOS the shared Minecraft folder is now the visible `minecraft` name vanilla uses, and existing `.minecraft` folders are renamed once on startup
+- Show a confirmation dialog after uploading logs to mclo.gs
+- Crash reports name the mod behind a Mixin injection failure instead of a generic suspect list
+- Swapping a mod's jar by hand keeps one package card instead of leaving a stale card for the replaced build
+- Long mod names and author lines in the browser now truncate with an ellipsis instead of being cut off mid-letter in the card and list views
+- Launching stops with a clear error when a mod can't be put in the mods folder, instead of starting without it by [Wyvest](https://github.com/Wyvest)
+- Switch the version of a bundled mod from the package manager
+- Credit the OneClient modpack for mod downloads from Modrinth
+- Startup recovery offers to move the data folder out of OneDrive, and the launcher warns once when it detects the data folder inside OneDrive
+- The pages the browser shows during a Microsoft sign-in now follow the launcher language
+- The crash dialog names the Java flag that stopped the game from starting instead of a generic load failure
+- The pre-launch automatic update notification says "Updating mods" / "Mods updated" when every pending update is a mod instead of the vaguer "packages"
+- Nightly builds no longer prompt to update; they skip the update check entirely
+- Content update notifications name the file being downloaded and the one that just finished, instead of a bare Downloading line
+- Onboarding mod cards fit long titles and descriptions without spilling over the card: the card is taller, the description ends in an ellipsis, and the text block clips instead of pushing the layout
+- Pick the language right after the welcome screen, before the terms step
+- The crash dialog's "Install" for a missing dependency resolves the container id `oneconfigv1` to OneConfig's published project, so mods that ask for the container by its manifest id no longer dead-end the install
+- Cached package names, summaries and icons are re-fetched from the provider after a week so project updates actually show up
+- Panic logs now keep the raw frame addresses beside the resolved symbols, so a crash can be symbolized offline against the released build's debug info even when that build's symbols are not installed on the machine that crashed
+- Keep the shared logs links after the game closes by [Wyvest](https://github.com/Wyvest)
+- Align the persona badge description with its title so the smaller text stops riding high next to it
+- Fix the build: the bundle install sweep now leaves pinned copies alone instead of failing to compile on the Pinned override
+- plusrenderer is updated to v1.3.2, matching upstream
+- Prism instances whose custom client components swap the game jar or entrypoint are refused at import with a clear reason instead of silently importing as vanilla
+- Fetch the profile sidebar art at full size instead of the 512px preview, which went soft on scaled displays
+- Show a percentage next to download progress with a clearer track
+- Prompt dialogs scroll long bodies instead of cutting them off after six lines, and long titles end in an ellipsis
+- Installing or updating a mod also updates the dependencies it needs a newer version of
+- Cached package metadata (name, summary, icon) is refreshed from the provider once it is older than a week, so updated project pages and icons no longer stay frozen behind a cache that filled once and never re-validated
+- A managed Java install that is missing its native libraries is diagnosed from the game log and repaired by re-running the install with a safe atomic swap
+- Moved the report service worker (crash and feedback intake) into reporter/ in this repository from the standalone onelauncher-reporter repo, so the launcher and its reporting backend are reviewed and released together. Endpoints and behavior are unchanged.
+- The Textures tab is called "Resource packs", matching Minecraft's own item name in the browse filters, cluster menu, file drop hints and package counts
+- Showing hidden packages now survives leaving the page, and the choice you made before a search resumes when the search is over
+- Non-Linux dev builds compile again: the rpm-managed install detection used by the update notification is Linux-only and now has a non-Linux fallback
+- Non-Linux builds compile again after the COPR update instructions landed
+- The scheduled upstream sync now merges upstream changes as ordinary merge commits instead of hard-syncing, so fork-only history and features can no longer be overwritten by the weekly job
+- Screenshot pages get the copy-path and open-folder buttons the other cluster pages have, with a consistent toolbar height
+- Copy and open-folder buttons on screenshot tiles. by [simply-sunny](https://github.com/simply-sunny)
+- Stability: the sharing tests no longer collide on the published share copy when run in parallel
+- The Browse side filter becomes exclusive: Client and Server only match mods that need just that side, and the new Client & server option matches mods that require both
+- Fix the hook-order panics that crashed the launcher one to three seconds after startup: the home cluster panel, player skin, file drop overlay and onboarding terms screen called some of their hooks only on some renders, so a re-render that took the other branch asked for hook slots the component never mounted. Every hook in those four components now runs on every render, and the skin's custom-texture return reads values only
+- Add an "Unused Minecraft versions" reclaim row to the storage settings page that removes version folders no instance can launch and downloads them again on demand
+- Style cards in the theme picker draw their whole body in the previewed theme's colors, so a card no longer mixes the previewed theme with the active one
+- The suggested tag pills on the instance details page keep one line and end in an ellipsis, so the last pill no longer wraps its label out of the pill
+- Make the curated Minecraft version names and descriptions translatable, matching what the versions manifest ships
+- The Discord Rich Presence texts (Idle, In the launcher, Playing Minecraft, the Website button) are now locale keys pushed to the RPC worker whenever the language changes, instead of fixed English strings
+- Playtime and countdown durations now take their unit letters (d, h, m, s in English) from the locale instead of hardcoding them, so translations can localize them
+- Give the Windows uninstaller an unchecked "delete app data" checkbox that removes the OneClient data folder when the user opts in
+- Fix the manifest lint failures newer cargo flags by default: drop the unused byteorder, p256, tracing-futures and async-stream workspace dependencies, the unused rand and tokio entries in oneclient_auth and oneclient_discord, the redundant per-crate homepages, and the unused workspace rust-version field
+- Updates on Windows now install into the folder OneClient runs from, so custom install locations get updated
+- A recorded JDK is verified for its compiler, jmods and headers before launch; incomplete installs are forgotten so the launcher picks a working runtime
+- Fixed random window flicker on the Vulkan renderer
+- Draw cape glow layers in the wardrobe preview and cape swatches, matching how PolyPlus renders them in game
+- The wardrobe preview faces front by default when nothing is picked; only capes and back-facing cosmetics show the back view
+- Removed the empty header row under the wardrobe tabs when no second row is shown: on the Outfits and Skins sections the reserved 33px strip left a blank gap under the tab chips, and it now only renders on Cosmetics or the purchase history view where the row has content.
+- The wardrobe gains a Hide preview toggle: the skin preview column can be hidden to give the skin list the full width, and comes back with the same button
+- Fixed the Windows startup hang that froze the machine: on GPUs whose OpenGL driver wedges (Intel HD 4600-class), the freya framebuffer probe spun in an unbounded `glGetError` drain before the first frame presented, leaving a white window, a pegged core and an unresponsive tray. The probe now bounds the drain and falls back to readback presenting. CI also runs the test suite on Windows now, so the Windows-only code paths (WGL present, tray, named-pipe IPC) are exercised before a build ships.
+- ZGC is no longer picked automatically on machines with fewer than 12 cores, matching the criteria Poly+ advises by, so the launcher and the client stop suggesting opposite settings
+
+- Find mods made for Minecraft snapshots
+
+- Korean text support in the launcher
+
+- Align the memory input and preset dropdown heights
+
+- Text shadow option for themes
+
+- Modrinth project links in markdown now open inside the launcher
+
+- The notification center no longer covers the Launch button
+
+- Group Polydium and Tekst settings under OneConfig
+
+- Search your installed mods by author
+
+- Toasts fade out instead of vanishing
+
 ## 2.14.1 (2026-12-04)
 
 ### Fixes
