@@ -201,21 +201,21 @@ lto = false
 strip = false
 
 [patch.crates-io]
-freya = { git = "https://github.com/Abasing/freya", rev = "0d9746bee21b9e99d9c51a55726172923f177c01" }
-freya-android = { git = "https://github.com/Abasing/freya", rev = "0d9746bee21b9e99d9c51a55726172923f177c01" }
-freya-animation = { git = "https://github.com/Abasing/freya", rev = "0d9746bee21b9e99d9c51a55726172923f177c01" }
-freya-borderless-plugin = { git = "https://github.com/Abasing/freya", rev = "0d9746bee21b9e99d9c51a55726172923f177c01" }
-freya-clipboard = { git = "https://github.com/Abasing/freya", rev = "0d9746bee21b9e99d9c51a55726172923f177c01" }
-freya-components = { git = "https://github.com/Abasing/freya", rev = "0d9746bee21b9e99d9c51a55726172923f177c01" }
-freya-core = { git = "https://github.com/Abasing/freya", rev = "0d9746bee21b9e99d9c51a55726172923f177c01" }
-freya-edit = { git = "https://github.com/Abasing/freya", rev = "0d9746bee21b9e99d9c51a55726172923f177c01" }
-freya-engine = { git = "https://github.com/Abasing/freya", rev = "0d9746bee21b9e99d9c51a55726172923f177c01" }
-freya-markdown = { git = "https://github.com/Abasing/freya", rev = "0d9746bee21b9e99d9c51a55726172923f177c01" }
-freya-metrics-plugin = { git = "https://github.com/Abasing/freya", rev = "0d9746bee21b9e99d9c51a55726172923f177c01" }
-freya-query = { git = "https://github.com/Abasing/freya", rev = "0d9746bee21b9e99d9c51a55726172923f177c01" }
-freya-radio = { git = "https://github.com/Abasing/freya", rev = "0d9746bee21b9e99d9c51a55726172923f177c01" }
-freya-router = { git = "https://github.com/Abasing/freya", rev = "0d9746bee21b9e99d9c51a55726172923f177c01" }
-freya-router-macro = { git = "https://github.com/Abasing/freya", rev = "0d9746bee21b9e99d9c51a55726172923f177c01" }
-freya-sdk = { git = "https://github.com/Abasing/freya", rev = "0d9746bee21b9e99d9c51a55726172923f177c01" }
-freya-testing = { git = "https://github.com/Abasing/freya", rev = "0d9746bee21b9e99d9c51a55726172923f177c01" }
-freya-winit = { git = "https://github.com/Abasing/freya", rev = "0d9746bee21b9e99d9c51a55726172923f177c01" }
+freya = { git = "https://github.com/Abasing/freya", rev = "92adab11557a53ba72322f35c9d206b76a53a962" }
+freya-android = { git = "https://github.com/Abasing/freya", rev = "92adab11557a53ba72322f35c9d206b76a53a962" }
+freya-animation = { git = "https://github.com/Abasing/freya", rev = "92adab11557a53ba72322f35c9d206b76a53a962" }
+freya-borderless-plugin = { git = "https://github.com/Abasing/freya", rev = "92adab11557a53ba72322f35c9d206b76a53a962" }
+freya-clipboard = { git = "https://github.com/Abasing/freya", rev = "92adab11557a53ba72322f35c9d206b76a53a962" }
+freya-components = { git = "https://github.com/Abasing/freya", rev = "92adab11557a53ba72322f35c9d206b76a53a962" }
+freya-core = { git = "https://github.com/Abasing/freya", rev = "92adab11557a53ba72322f35c9d206b76a53a962" }
+freya-edit = { git = "https://github.com/Abasing/freya", rev = "92adab11557a53ba72322f35c9d206b76a53a962" }
+freya-engine = { git = "https://github.com/Abasing/freya", rev = "92adab11557a53ba72322f35c9d206b76a53a962" }
+freya-markdown = { git = "https://github.com/Abasing/freya", rev = "92adab11557a53ba72322f35c9d206b76a53a962" }
+freya-metrics-plugin = { git = "https://github.com/Abasing/freya", rev = "92adab11557a53ba72322f35c9d206b76a53a962" }
+freya-query = { git = "https://github.com/Abasing/freya", rev = "92adab11557a53ba72322f35c9d206b76a53a962" }
+freya-radio = { git = "https://github.com/Abasing/freya", rev = "92adab11557a53ba72322f35c9d206b76a53a962" }
+freya-router = { git = "https://github.com/Abasing/freya", rev = "92adab11557a53ba72322f35c9d206b76a53a962" }
+freya-router-macro = { git = "https://github.com/Abasing/freya", rev = "92adab11557a53ba72322f35c9d206b76a53a962" }
+freya-sdk = { git = "https://github.com/Abasing/freya", rev = "92adab11557a53ba72322f35c9d206b76a53a962" }
+freya-testing = { git = "https://github.com/Abasing/freya", rev = "92adab11557a53ba72322f35c9d206b76a53a962" }
+freya-winit = { git = "https://github.com/Abasing/freya", rev = "92adab11557a53ba72322f35c9d206b76a53a962" }
