@@ -7,10 +7,11 @@
 
 use std::backtrace::Backtrace;
 use std::fmt;
-use std::path::PathBuf;
-use std::sync::OnceLock;
-use std::time::Duration;
+use std::path::{Path, PathBuf};
+use std::sync::{LazyLock, OnceLock};
+use std::time::{Duration, SystemTime};
 
+use regex::Regex;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use uuid::Uuid;
@@ -26,6 +27,47 @@ const INSTALLATION_FILE: &str = "installation.json";
 /// Backtrace portion reserved in diagnostics; the rest goes to the log tail.
 const MAX_BACKTRACE_CHARS: usize = 4_000;
 const MAX_LOG_TAIL_CHARS: usize = 16_000;
+/// Slack allowed between the recorded crash time and the crashed run's log
+/// file modification time, because the panic hook keeps logging after the
+/// crash record is written.
+const CRASH_LOG_SLACK: Duration = Duration::from_secs(120);
+
+/// Marker used by [`redact_secrets`] in place of matched material.
+const REDACTED: &str = "[redacted]";
+
+/// Material that must never leave the device in attached log tails. The list
+/// is deliberately conservative; over-redaction of ordinary log text is
+/// preferable to leaking a credential.
+static SECRET_PATTERNS: LazyLock<Vec<Regex>> = LazyLock::new(|| {
+    [
+        // JSON Web Tokens: three base64url segments.
+        "eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}",
+        // GitHub tokens: classic and fine-grained.
+        "gh[pousr]_[A-Za-z0-9]{20,}",
+        "github_pat_[A-Za-z0-9_]{20,}",
+        // Authorization headers.
+        "(?i)bearer\\s+[A-Za-z0-9._~+/-]{8,}={0,2}",
+        // Credential-bearing key/value pairs, JSON or plain.
+        // Runs after the bearer pattern so `authorization: Bearer x` is
+        // fully covered.
+        "(?i)\"?(access_token|refresh_token|id_token|client_secret|session_token|api_key|apikey|authorization|password)\"?\\s*[:=]\\s*\"?[^\\s\"',;]{6,}\"?",
+        // Long bare hexadecimal runs: session identifiers and digests.
+        "\\b[0-9a-fA-F]{32,}\\b",
+    ]
+    .into_iter()
+    .map(|pattern| Regex::new(pattern).expect("valid redaction pattern"))
+    .collect()
+});
+
+/// Replaces credentials and token-like material with a marker so attached
+/// diagnostics never carry secrets.
+pub fn redact_secrets(text: &str) -> String {
+    let mut redacted = text.to_string();
+    for pattern in SECRET_PATTERNS.iter() {
+        redacted = pattern.replace_all(&redacted, REDACTED).into_owned();
+    }
+    redacted
+}
 
 #[derive(Debug, Error)]
 pub enum ReportError {
@@ -331,12 +373,35 @@ fn panic_summary(info: &std::panic::PanicHookInfo<'_>) -> String {
     format!("{first_line}{location}")
 }
 
-/// Tail of the launcher log for attaching as diagnostics.
+/// Log files in a directory, newest first (modification time, then path for a
+/// stable order).
+fn log_files_in(dir: &Path) -> Vec<PathBuf> {
+    let mut files: Vec<(SystemTime, PathBuf)> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| entry.ok())
+        .filter(|entry| {
+            entry
+                .path()
+                .extension()
+                .is_some_and(|extension| extension == "log")
+        })
+        .filter_map(|entry| {
+            let modified = entry.metadata().ok()?.modified().ok()?;
+            Some((modified, entry.path()))
+        })
+        .collect();
+    files.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)));
+    files.into_iter().map(|(_, path)| path).collect()
+}
+
+/// Tail of the launcher log for attaching as diagnostics: the log file the
+/// current run writes. Release builds name log files per run with a
+/// timestamp, so the newest file is the current one.
 pub fn log_tail() -> Option<String> {
-    let path = oneclient_common::paths::logs_dir()
-        .ok()?
-        .join("launcher.log");
-    tail_of_file(&path, MAX_LOG_TAIL_CHARS)
+    let dir = oneclient_common::paths::logs_dir().ok()?;
+    let newest = log_files_in(&dir).into_iter().next()?;
+    tail_of_file(&newest, MAX_LOG_TAIL_CHARS)
 }
 
 fn tail_of_file(path: &PathBuf, max_chars: usize) -> Option<String> {
@@ -348,10 +413,13 @@ fn tail_of_file(path: &PathBuf, max_chars: usize) -> Option<String> {
     const CHUNK: usize = 256 * 1024;
     let start = raw.len().saturating_sub(CHUNK);
     let text = String::from_utf8_lossy(&raw[start..]);
-    Some(clamp_chars(&text, max_chars))
+    Some(redact_secrets(&clamp_chars(&text, max_chars)))
 }
 
-/// Diagnostics payload for a crash report: backtrace plus the launcher log tail.
+/// Diagnostics payload for a crash report: backtrace plus the log of the run
+/// that crashed. At the startup prompt the current run has already opened its
+/// own log file, so the crashed run is the newest file written around or
+/// before the recorded crash time.
 pub fn crash_diagnostics(pending: &PendingCrash) -> String {
     let mut diagnostics = String::with_capacity(MAX_DIAGNOSTICS_CHARS);
     diagnostics.push_str("Panic message:\n");
@@ -360,11 +428,28 @@ pub fn crash_diagnostics(pending: &PendingCrash) -> String {
         diagnostics.push_str("\n\nBacktrace:\n");
         diagnostics.push_str(&pending.backtrace);
     }
-    if let Some(tail) = log_tail() {
+    if let Some(tail) = crashed_run_log_tail(pending) {
         diagnostics.push_str("\n\nLauncher log (tail):\n");
         diagnostics.push_str(&tail);
     }
     clamp_chars(&diagnostics, MAX_DIAGNOSTICS_CHARS)
+}
+
+fn crashed_run_log_tail(pending: &PendingCrash) -> Option<String> {
+    let dir = oneclient_common::paths::logs_dir().ok()?;
+    let cutoff =
+        SystemTime::UNIX_EPOCH + Duration::from_secs(pending.recorded_at) + CRASH_LOG_SLACK;
+    let files = log_files_in(&dir);
+    let crashed = files
+        .iter()
+        .find(|path| {
+            std::fs::metadata(path)
+                .ok()
+                .and_then(|meta| meta.modified().ok())
+                .is_some_and(|modified| modified <= cutoff)
+        })
+        .or_else(|| files.first())?;
+    tail_of_file(crashed, MAX_LOG_TAIL_CHARS)
 }
 
 /// A short single-line issue title derived from a panic summary.
@@ -448,5 +533,116 @@ mod tests {
     fn log_tail_handles_missing_files() {
         let path = std::env::temp_dir().join(format!("missing-{}.log", Uuid::new_v4()));
         assert!(tail_of_file(&path, 100).is_none());
+    }
+
+    #[test]
+    fn redaction_covers_common_credential_shapes() {
+        let cases = [
+            ("access_token: abc123def456", "[redacted]"),
+            (
+                "\"refresh_token\": \"1//0abcDEF123\"",
+                "[redacted]",
+            ),
+            (
+                "Authorization: Bearer eyJhbGciOi.eyJzdbf.Jsig456",
+                "[redacted]",
+            ),
+            ("id=0123456789abcdef0123456789abcdef", "id=[redacted]"),
+        ];
+        for (input, expected) in cases {
+            assert_eq!(redact_secrets(input), expected, "input: {input}");
+        }
+
+        // Token shapes are assembled at runtime so no credential-looking
+        // literal appears in this source file.
+        let classic = format!("token ghp_{}", "a".repeat(36));
+        assert_eq!(redact_secrets(&classic), "token [redacted]");
+        let fine_grained = format!("github_pat_{}", "1".repeat(40));
+        assert_eq!(redact_secrets(&fine_grained), "[redacted]");
+    }
+
+    #[test]
+    fn redaction_keeps_ordinary_log_text() {
+        let lines = [
+            "INFO oneclient_app: launcher started",
+            "checking cluster at /home/user/.local/share",
+            "rendered 42 nodes in 3ms",
+            "failed to reach https://api.modrinth.com/v2: timeout",
+        ];
+        for line in lines {
+            assert_eq!(redact_secrets(line), line);
+        }
+    }
+
+    #[test]
+    fn newest_log_file_is_selected() {
+        let dir = std::env::temp_dir().join(format!("oc-logs-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let older = dir.join("2026-01-01T00-00-00+00-00.log");
+        let newer = dir.join("2026-01-02T00-00-00+00-00.log");
+        let ignored = dir.join("crash-report-pending.json");
+        std::fs::write(&older, "old").unwrap();
+        std::fs::write(&newer, "new").unwrap();
+        std::fs::write(&ignored, "{}").unwrap();
+
+        let files = log_files_in(&dir);
+        assert_eq!(files, vec![newer.clone(), older.clone()]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn crash_log_targets_the_run_that_crashed() {
+        let dir = std::env::temp_dir().join(format!("oc-logs-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let crashed = dir.join("crashed-run.log");
+        let current = dir.join("current-run.log");
+        std::fs::write(&crashed, "crash context").unwrap();
+        std::fs::write(&current, "startup noise").unwrap();
+        // current is the newest file.
+        let new = SystemTime::now();
+        let old = new - Duration::from_secs(600);
+        set_modified(&current, new);
+        set_modified(&crashed, old);
+
+        let pending = PendingCrash {
+            summary: "panic".into(),
+            backtrace: String::new(),
+            recorded_at: old
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .unwrap()
+                .as_secs(),
+        };
+        let files = log_files_in(&dir);
+        let cutoff =
+            SystemTime::UNIX_EPOCH + Duration::from_secs(pending.recorded_at) + CRASH_LOG_SLACK;
+        let chosen = files
+            .iter()
+            .find(|path| {
+                std::fs::metadata(path)
+                    .ok()
+                    .and_then(|meta| meta.modified().ok())
+                    .is_some_and(|modified| modified <= cutoff)
+            })
+            .unwrap();
+        assert_eq!(chosen, &crashed);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn attached_log_tail_is_redacted() {
+        let dir = std::env::temp_dir().join(format!("oc-logs-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("run.log");
+        std::fs::write(&file, "refresh_token: 1//0abcDEF123\nordinary line\n").unwrap();
+        let tail = tail_of_file(&file, MAX_LOG_TAIL_CHARS).unwrap();
+        assert!(tail.contains("[redacted]"));
+        assert!(!tail.contains("1//0abcDEF123"));
+        assert!(tail.contains("ordinary line"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn set_modified(path: &Path, time: SystemTime) {
+        let file = std::fs::File::options().write(true).open(path).unwrap();
+        file.set_modified(time).unwrap();
     }
 }
